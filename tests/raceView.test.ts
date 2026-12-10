@@ -73,6 +73,9 @@ describe('the readout', () => {
   it('the clock, the gap at the last split and the car as five blocks: no best, no tyres', () => {
     expect(blocks(1)).toBe('■■■■■');
     expect(blocks(0.41)).toBe('■■■□□');
+    // (a first knock shows: any damage takes the fifth block)
+    expect(blocks(0.95)).toBe('■■■■□');
+    expect(blocks(0.81)).toBe('■■■■□');
     expect(topDownReadout({ splits: false, health: 0, wrecked: true })).toContain('CAR  WRECKED');
     expect(topDownReadout({ time: 12.5, splits: true, health: 0.5, wrecked: false })).toBe('TIME 0:12.50\nGAP  –\nCAR  ■■■□□\n');
     expect(topDownReadout({ time: 30, gap: -0.42, splits: true, health: 1, wrecked: false })).toContain('GAP  −0.42');
