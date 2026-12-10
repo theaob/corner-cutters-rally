@@ -6,8 +6,7 @@
 import { execFileSync } from 'node:child_process';
 
 /** Advisories let through for now: each with why, and when it was added. */
-const ALLOWED = {
-};
+const ALLOWED = {};
 const LEVELS = ['high', 'critical'];
 
 let out;
