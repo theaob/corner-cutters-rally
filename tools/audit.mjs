@@ -6,11 +6,7 @@
 import { execFileSync } from 'node:child_process';
 
 /** Advisories let through for now: each with why, and when it was added. */
-const ALLOWED = {
-  // picomatch <= 4.0.7 (through vite, vitest, tinyglobby, typescript-eslint): no fixed picomatch yet; dev and build
-  // tools only, nothing in the game. Added 2026-11-18; remove once a fixed picomatch is out.
-  'GHSA-fc5q-39xc-vjpf': 'picomatch, no fixed version yet',
-};
+const ALLOWED = {};
 const LEVELS = ['high', 'critical'];
 
 let out;
