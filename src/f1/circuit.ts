@@ -46,6 +46,11 @@ export const TIGHT = 1 / 260;
  * the inside of a bend and the outside.
  */
 export const KERB = { gap: 64, shortest: 40, lead: 16, stripe: 12, inner: HALF_WIDTH - 8, outer: HALF_WIDTH - 1 };
+/**
+ * A tarmac stage's road markings, as on any public road (it has no kerbs): a solid white `edge` px line `inset` px in
+ * from each side, and down the middle a `centre` px line of `dash` px dashes with `gap` px between them.
+ */
+export const LANES = { paint: '#e8e8ee', edge: 2, inset: 3, centre: 2, dash: 16, gap: 12 };
 
 /** Whether each of `track`'s samples is kerbed (see KERB). */
 export function kerbed(track: Track): boolean[] {
@@ -290,7 +295,8 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
     }
     return best < 0 ? undefined : { i: best, d: Math.sqrt(bestD) };
   };
-  const kerbs = kerbed(track);
+  // (only a dirt road's berms are felt like kerbs: tarmac is a public road, with none)
+  const kerbs = layout.dirt ? kerbed(track) : track.samples.map(() => false);
   const seed = hashOf(layout.id);
   const riviera = layout.riviera;
   const [along, against] = treeline(track, seed, !!riviera);
