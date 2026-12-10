@@ -10,7 +10,8 @@ import { t } from '../../engine/i18n';
 
 /** Five blocks, `share` (0…1) of them filled. */
 export const blocks = (share: number) => {
-  const n = Math.ceil(share * 5);
+  // (any damage at all takes the fifth block: a first knock shows)
+  const n = share >= 0.999 ? 5 : Math.min(4, Math.ceil(share * 5));
   return '■'.repeat(n) + '□'.repeat(5 - n);
 };
 

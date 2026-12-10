@@ -77,8 +77,9 @@ export const DIRT_KNOCKS = 2;
 export function newRace(
   track: Track, grid: Grid, handling: HandlingParams, laps: number, field: { car: Car; ai?: AiDriver }[], lightsOut = 0.5, weather: WeatherId | Forecast = 'dry',
 ): Race {
-  // (on dirt, knocks and rubs that would hurt on tarmac don't: soft earth, brushing the undergrowth, banging doors)
-  if (track.dirt) handling = { ...handling, crashThreshold: handling.crashThreshold * DIRT_KNOCKS };
+  // (on dirt, knocks and rubs that would hurt on tarmac don't: soft earth, brushing the undergrowth, banging doors;
+  // unless the handling's threshold is already the stage's own)
+  if (track.dirt && !handling.thresholdSet) handling = { ...handling, crashThreshold: handling.crashThreshold * DIRT_KNOCKS };
   const forecast = typeof weather === 'string' ? undefined : weather;
   const now = forecast ? startWeather(forecast) : { wetness: WETNESS[weather as WeatherId], rain: weather === 'wet' ? 1 : 0 };
   // (on a rally's open road, each car's progress from where it stands on it; on a loop, just behind the line)
