@@ -1544,6 +1544,18 @@ html.no-pause-blur .pause-settings {
   border-radius: 8px;
   background: rgba(21, 20, 31, 0.82);
 }
+/* in landscape the strip is one of the top row's three boxes, with the readout top left and the pause and restart
+   buttons top right: the same top, the same height (48px: the buttons' 40 and their 4px round), the same corners */
+html.split.desktop .strip {
+  height: 48px;
+  padding: 0 18px;
+  border: none;
+  border-left: 3px solid var(--accent-a);
+}
+/* (its text centred in it: no room kept for an empty position or lap) */
+.strip [data-hud='position']:empty + .lap {
+  margin-left: 0;
+}
 /* (the menus keep the deck's key hints, but not the race's position and lap: an empty box at the top) */
 html.menu.desktop .strip {
   display: none;
