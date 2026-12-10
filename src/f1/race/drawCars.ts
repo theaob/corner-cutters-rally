@@ -51,6 +51,8 @@ export interface CarsFrame {
   /** car `i` drawn between its last two steps */
   pose: (i: number) => { x: number; y: number; z: number; heading: number };
   dt: number;
+  /** a flame out of car `i`'s exhaust (its pop's sound) */
+  onFlame?: (i: number) => void;
 }
 
 /** Mud off a dirt track: clods a second behind a car at full speed, and more while it slides */
@@ -109,6 +111,7 @@ export function drawCars(f: CarsFrame): void {
     const popRate = l.pops > 0 ? POPS.rate : pace > 0.85 ? POPS.flat : 0;
     if (!(l.flame > 0) && Math.random() < dt * popRate) {
       l.flame = POPS.show;
+      f.onFlame?.(i);
       const s = 0.6 + Math.random() * 0.7;
       l.mesh.userData.flame.scale.set(s, s, s * (0.8 + Math.random() * 0.6));
     }

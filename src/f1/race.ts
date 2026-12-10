@@ -41,7 +41,7 @@ import { TILE, buildCircuit } from './circuit';
 import { vibrate } from '../engine/haptics';
 import { newRumble, rumble } from './rumble';
 import { RUSH, newShake, rushOf, shakeOffset, shakeOn, stepShake, timeScale } from './shake';
-import { RaceSounds, menuPick, menuTick } from './sounds';
+import { RaceSounds, groundOf, menuPick, menuTick } from './sounds';
 import { onBack } from '../engine/backButton';
 import { settingsPages, settingsRows } from './settingsRows';
 import { LAUNCH, kickOf, newLaunch, stepLaunch } from './launch';
@@ -253,7 +253,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   let settle = 0;
   let last = performance.now();
   // the stage's sounds (silent until the first tap or key: browsers require one)
-  const sounds = new RaceSounds(0);
+  const sounds = new RaceSounds(yourCar?.cls ?? 'wrc', groundOf(dustKind), 0);
   /** the countdown's beeps so far, and whether your flag has been sounded */
   let soundState = { lights: 0, flag: false };
   /** the camera's shake, and the hit-stop of a big hit */
@@ -965,8 +965,9 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
         const f = { x: Math.sin(me.car.heading), y: -Math.cos(me.car.heading) };
         sounds.update({
           dt, speed: speedOf(me.car), top: me.car.cls.topSpeed, slide: Math.abs(me.car.vx * -f.y + me.car.vy * f.x),
-          onRough: ev.onRough, onKerb: cell === 'kerb', onGravel: cell === 'gravel',
+          onRough: ev.onRough, airborne: ev.airborne, wetness: race.wetness,
         });
+        if (ev.landed > 120) sounds.land(ev.landed);
       }
     }
     for (const e of raceEvents) {
@@ -989,7 +990,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
       else if (e.kind === 'track' && race.clock >= notice.until) announce(`${tl('ROAD {state}', { state: tl(e.condition.toUpperCase()) })} · ${tl(COMPOUNDS[tyreFor(e.condition, race.track.dirt)].name)}`, COLOR.sky, 2);
     }
     // your car (race/drawCars.ts)
-    drawCars({ race, looks, events: cars, track, grid, skids, particles, dust, dustKind, pose: (i) => pose(race.entrants[i].car, i, alpha), dt });
+    drawCars({ race, looks, events: cars, track, grid, skids, particles, dust, dustKind, pose: (i) => pose(race.entrants[i].car, i, alpha), dt, onFlame: (i) => i === you && sounds.flame() });
     const clock = race.clock;
     // (the km you drive: your car's way, live, between frames; not a jump of a restart)
     {

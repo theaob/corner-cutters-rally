@@ -1,76 +1,156 @@
-// The race's sounds: your engine (a V6's note that climbs through the gears,
-// dropping a little at each upshift with the crack of the ignition cut, gritty
-// on the throttle, popping on the overrun when you lift), the nearest rival's
-// engine (quieter, louder as it closes, its pitch bent up as it comes and down
-// as it goes), tyre squeal while sliding, a rumble on grass and gravel and a
-// buzz over the kerbs and a crunch on the gravel, rain in the wet, a rush of air in another car's slipstream,
-// the crowd in the grandstands (a murmur when you're near them, swelling into a
-// cheer at the start, an overtake, a crash, the flag), the pit limiter's beep,
-// and one-shots: hits and the scrape of metal, the start lights, the chequered
-// flag, a lap record, and the team radio's squelch. The pitch and crowd models
-// are pure and tested; the voices are engine/audio.ts.
+// A stage's sounds. Your engine has its class's own voice (ENGINES): a buzzy little four in the HISTORIC cars, a
+// screaming twin-cam in the CLASSIC ones, GROUP B's turbo five with its warble and the wastegate's flutter, GROUP A's
+// burbling turbo four and its blow-off valve, and WRC's anti-lag, banging and crackling whenever you lift. It
+// climbs through a rally gearbox (four to six close gears, the revs dropping back at each upshift, blipping up at
+// each downshift), flares when the wheels spin on loose ground, bounces off the limiter flat out, and a turbo's
+// whistle spools up behind it. The exhaust's pops come with the flames you see (drawCars). Under it, the ground:
+// tarmac's roar and its tyres' squeal; gravel's crunch, the spray of a slide and stones pinging off the floor;
+// sand's softer hiss; snow's packed crunch; a rumble off the road, water off a wet one, the rain, and a thump as you
+// land. The engine and turbo models are pure and tested; the voices are engine/audio.ts.
 
-import { beep, burst, engineVoice, noiseVoice, pop, squealVoice, thump } from '../engine/audio';
+import { bang, beep, burst, engineVoice, noiseVoice, pop, squealVoice, sweep, thump, toneVoice, type EngineTimbre, type EngineVoice, type NoiseVoice, type SquealVoice } from '../engine/audio';
+import type { CarClassKey } from './cars';
 
-/** The gears an F1 car goes up through from a standstill to top speed. */
-export const GEARS = 8;
+/** What the stage's road is: sealed, or loose and of what. */
+export type Ground = 'tarmac' | 'gravel' | 'sand' | 'snow';
 
-/** Firing frequency (Hz) at idle, and at the rev limiter (a V6 at about 12,500 rpm). */
-const IDLE_HZ = 210;
-const LIMIT_HZ = 630;
+/** What happens to the exhaust when the driver lifts with the turbo on boost. */
+export type Lift = 'crackle' | 'flutter' | 'blowoff' | 'antilag';
 
-/**
- * The engine note at `speed` (of `top`) and `throttle` (0…1): its pitch (the
- * firing frequency, Hz), loudness and brightness (0…1), and the gear. The revs
- * climb through each gear to the limiter; an upshift drops them back, a long
- * way in the low gears, less in the high ones (closer ratios).
- */
-export function engineNote(speed: number, top: number, throttle: number): { freq: number; gain: number; brightness: number; gear: number } {
-  const share = Math.max(0, Math.min(1, speed / top));
-  if (speed < 3) return { freq: IDLE_HZ, gain: 0.05 + 0.04 * throttle, brightness: 0.1 + 0.3 * throttle, gear: 0 };
-  const gear = Math.min(GEARS - 1, Math.floor(share * GEARS));
-  // how far through this gear's range the revs are
-  const within = Math.min(1, share * GEARS - gear);
-  const from = 0.5 + (0.3 * gear) / (GEARS - 1);
-  const rpm = from + (1 - from) * within;
-  const freq = IDLE_HZ * 0.4 + rpm * (LIMIT_HZ - IDLE_HZ * 0.4);
-  return { freq, gain: 0.06 + 0.08 * throttle + 0.04 * share, brightness: 0.2 + 0.8 * throttle * rpm, gear };
+/** An engine, and the gearbox behind it. */
+export interface EngineSpec {
+  /** cylinders (the firing pulses per engine cycle) */
+  cylinders: number;
+  /** how strong the cycle's other harmonics are against the firing ones (0 even and smooth … 1 lumpy: a five's warble, a boxer's burble) */
+  uneven: number;
+  /** how far out of tune the voice's two oscillators run (1: in tune) */
+  bank: number;
+  /** grit: how hard the throttle drives the note into its clip */
+  rasp: number;
+  /** rpm at idle and at the limiter */
+  idle: number;
+  redline: number;
+  gears: number;
+  /** the share of the redline the revs drop back to after an upshift out of first, and into top (closer ratios) */
+  dropLow: number;
+  dropHigh: number;
+  /** a turbo's whistle (0: none), and s it takes to come on boost */
+  turbo: number;
+  lag: number;
+  lift: Lift;
+  /** a straight-cut gearbox's whine (0: none) */
+  whine: number;
+  /** s the ignition is cut at an upshift */
+  shift: number;
+  /** a sequential gearbox: a clunk at each change */
+  sequential: boolean;
 }
 
-/** The pitch shift of a sound from a car closing at `closing` px/s (negative: going away), as a factor. */
-export function doppler(closing: number): number {
-  // (the speed of sound, scaled down to the game's so a pass is heard)
-  return Math.max(0.82, Math.min(1.2, 1 / (1 - closing / 1100)));
-}
-
-/** The crowd: how loud its murmur and its cheer are, how far off it's heard, and how fast a cheer dies away. */
-export const CROWD = {
-  murmur: 0.03,
-  cheer: 0.11,
-  /** px from a grandstand's middle within which it's loudest, and beyond which it's quiet */
-  close: 90,
-  reach: 520,
-  /** a cheer is heard this much even far from the stands (the whole circuit roars at the start) */
-  everywhere: 0.3,
-  /** cheer lost a second */
-  fade: 0.4,
+/** Each class's engine. (Every car in a class drives the same; they sound the same, too.) */
+export const ENGINES: Record<CarClassKey, EngineSpec> = {
+  // a small four from the sixties: buzzy and busy, four long gears, nothing clever
+  historic: { cylinders: 4, uneven: 0.42, bank: 1.009, rasp: 0.75, idle: 950, redline: 7200, gears: 4, dropLow: 0.52, dropHigh: 0.64, turbo: 0, lag: 0, lift: 'crackle', whine: 0, shift: 0.07, sequential: false },
+  // a two-litre twin-cam on its carburettors: a hard, high scream, a dog-box whine and a crackle on the overrun
+  classic: { cylinders: 4, uneven: 0.22, bank: 1.004, rasp: 1.25, idle: 1150, redline: 8800, gears: 5, dropLow: 0.58, dropHigh: 0.72, turbo: 0, lag: 0, lift: 'crackle', whine: 0.5, shift: 0.05, sequential: false },
+  // a turbo five: the off-beat warble, big lag, then a rush of boost; the wastegate's chatter as you lift
+  groupb: { cylinders: 5, uneven: 0.6, bank: 1.006, rasp: 1.5, idle: 1000, redline: 8000, gears: 5, dropLow: 0.6, dropHigh: 0.74, turbo: 1, lag: 0.75, lift: 'flutter', whine: 0.65, shift: 0.05, sequential: false },
+  // a turbo four with a boxer's burble under it, and the blow-off valve's pssh
+  groupa: { cylinders: 4, uneven: 0.7, bank: 1.012, rasp: 1.3, idle: 950, redline: 7600, gears: 6, dropLow: 0.62, dropHigh: 0.76, turbo: 0.8, lag: 0.45, lift: 'blowoff', whine: 0.35, shift: 0.045, sequential: false },
+  // a modern 1.6 turbo: hard and high, a sequential box, and the anti-lag banging away whenever you're off the throttle
+  wrc: { cylinders: 4, uneven: 0.3, bank: 1.005, rasp: 1.8, idle: 1250, redline: 8600, gears: 6, dropLow: 0.66, dropHigh: 0.8, turbo: 0.9, lag: 0.12, lift: 'antilag', whine: 0.85, shift: 0.03, sequential: true },
 };
 
-/** How near the crowd is (0…1) at (x, y): 1 by a grandstand, 0 out of earshot of them all. */
-export function crowdNear(stands: { x: number; y: number }[], x: number, y: number): number {
-  let near = 0;
-  for (const st of stands) {
-    const d = Math.hypot(st.x - x, st.y - y);
-    near = Math.max(near, Math.min(1, Math.max(0, 1 - (d - CROWD.close) / (CROWD.reach - CROWD.close))));
-  }
-  return near;
+/** The harmonics of one engine cycle of `spec`: the firing ones strongest, the rest as lumpy as its firing is. */
+export function engineOrders(spec: EngineSpec): number[] {
+  return Array.from({ length: spec.cylinders * 9 }, (_, i) => {
+    const k = i + 1;
+    // (the half-firing harmonic carries most of an uneven engine's lump)
+    const strength = k % spec.cylinders === 0 ? 1 : (2 * k) % spec.cylinders === 0 ? spec.uneven : spec.uneven * 0.45;
+    return strength / Math.pow(k / spec.cylinders, 0.8) / spec.cylinders;
+  });
 }
 
-/** The crowd's loudness: its murmur where you are, and a cheer (0…1) heard everywhere, loudest by the stands. */
-export const crowdGain = (near: number, cheer: number): number => near * CROWD.murmur + cheer * CROWD.cheer * (CROWD.everywhere + (1 - CROWD.everywhere) * near);
+const timbres = new Map<EngineSpec, EngineTimbre>();
+/** `spec`'s voice. */
+export function timbreOf(spec: EngineSpec): EngineTimbre {
+  let t = timbres.get(spec);
+  if (!t) timbres.set(spec, (t = { orders: engineOrders(spec), firing: spec.cylinders, bank: spec.bank, rasp: spec.rasp }));
+  return t;
+}
 
-/** The pit limiter's beep: every this many s while it's on. */
-export const LIMITER_BEEP = 0.55;
+/** Where each gear ends, as a share of top speed: wider gears higher up, top gear running a touch past top speed. */
+export function gearEnds(spec: EngineSpec): number[] {
+  const widths = Array.from({ length: spec.gears }, (_, g) => 1 + 0.35 * g);
+  const total = widths.reduce((a, b) => a + b, 0);
+  let at = 0;
+  return widths.map((w) => (at += (w / total) * 1.04));
+}
+
+export interface EngineNote {
+  /** rpm, and as a share of the redline */
+  rpm: number;
+  rev: number;
+  /** the firing frequency (Hz: the pitch you hear) */
+  freq: number;
+  gear: number;
+  gain: number;
+  brightness: number;
+}
+
+/**
+ * `spec`'s engine at `speed` (of `top`), `throttle` 0…1 and `spin` 0…1 (the wheels spinning up on loose ground):
+ * the revs climb through each gear to the top of it, and drop back at each upshift.
+ */
+export function engineNote(spec: EngineSpec, speed: number, top: number, throttle: number, spin = 0): EngineNote {
+  const share = Math.max(0, Math.min(1, speed / top));
+  let rev: number;
+  let gear = 0;
+  const idle = spec.idle / spec.redline;
+  if (speed < 3) rev = idle + (0.45 - idle) * throttle;
+  else {
+    const ends = gearEnds(spec);
+    while (gear < spec.gears - 1 && share >= ends[gear]) gear++;
+    const start = gear === 0 ? 0 : ends[gear - 1];
+    const within = Math.min(1, (share - start) / (ends[gear] - start));
+    const from = gear === 0 ? 0.34 : spec.dropLow + ((spec.dropHigh - spec.dropLow) * (gear - 1)) / Math.max(1, spec.gears - 2);
+    rev = from + (1 - from) * within;
+    // wheelspin: the revs flare above the road speed
+    rev += (1 - rev) * 0.35 * Math.max(0, Math.min(1, spin)) * throttle;
+  }
+  rev = Math.max(idle, Math.min(1, rev));
+  const rpm = rev * spec.redline;
+  return {
+    rpm,
+    rev,
+    freq: (rpm / 60) * (spec.cylinders / 2),
+    gear,
+    gain: 0.07 + 0.09 * throttle + 0.04 * rev,
+    brightness: 0.12 + 0.88 * throttle * (0.35 + 0.65 * rev),
+  };
+}
+
+/**
+ * The turbo's boost after `dt` s, from `boost` (0…1): it builds with the revs on the throttle, as slowly as
+ * `spec`'s lag; off it, it's dumped at once (unless the anti-lag keeps it spinning).
+ */
+export function stepBoost(spec: EngineSpec, boost: number, throttle: number, rev: number, dt: number): number {
+  if (spec.turbo <= 0) return 0;
+  const on = throttle > 0.5;
+  const want = on ? Math.min(1, Math.max(0, (rev - 0.3) / 0.45)) : spec.lift === 'antilag' ? 0.7 : 0;
+  const rate = want > boost ? 1 / Math.max(0.05, spec.lag) : on ? 2 : spec.lift === 'antilag' ? 3 : 7;
+  return boost + (want - boost) * Math.min(1, rate * dt);
+}
+
+/** The ground's sounds: the roll's filter (type, Hz, Q) and loudness, the slide's, and whether stones ping. */
+export const GROUNDS: Record<Ground, { roll: [BiquadFilterType, number, number, number]; slide: [BiquadFilterType, number, number, number]; stones: number }> = {
+  tarmac: { roll: ['lowpass', 380, 0.7, 0.07], slide: ['bandpass', 2000, 1, 0], stones: 0 },
+  gravel: { roll: ['bandpass', 1500, 0.55, 0.11], slide: ['bandpass', 2600, 0.9, 0.16], stones: 7 },
+  sand: { roll: ['lowpass', 1100, 0.6, 0.08], slide: ['bandpass', 1500, 0.7, 0.13], stones: 1.5 },
+  snow: { roll: ['bandpass', 750, 0.8, 0.08], slide: ['bandpass', 1150, 1.1, 0.12], stones: 0 },
+};
+
+/** The ground under a stage's dust (the grass beside a sealed road is tarmac's). */
+export const groundOf = (dust: 'gravel' | 'sand' | 'snow' | 'grass'): Ground => (dust === 'grass' ? 'tarmac' : dust);
 
 export interface SoundFrame {
   dt: number;
@@ -78,52 +158,53 @@ export interface SoundFrame {
   speed: number;
   top: number;
   slide: number;
+  /** off the road */
   onRough: boolean;
-  onKerb: boolean;
-  /** the nearest other car: its speed and how far away it is (px); undefined for none */
-  rival?: { speed: number; distance: number };
-  /** how much you're in another car's slipstream, 0…1 (a rush of air) */
-  tow?: number;
-  /** on the gravel (a crunch, over the rough ground's rumble) */
-  onGravel?: boolean;
-  /** how near the grandstands are, 0…1 (crowdNear) */
-  crowd?: number;
-  /** the pit limiter is on (between the speed-limit lines) */
-  limiter?: boolean;
+  airborne?: boolean;
+  /** how wet the road is, 0…1 */
+  wetness?: number;
 }
 
+/** s at least between two lifts' sounds. */
+const LIFT_GAP = 1.2;
+
+/** s between the limiter's cuts, flat out at the redline. */
+const LIMITER = 0.085;
+
 export class RaceSounds {
-  private readonly engine = engineVoice();
-  private readonly rival = engineVoice();
-  private readonly tyres = squealVoice();
-  private readonly rumble = noiseVoice('lowpass', 160, 1);
-  private readonly kerb = noiseVoice('bandpass', 650, 3);
+  private readonly spec: EngineSpec;
+  private readonly ground: Ground;
+  private readonly engine: EngineVoice;
+  private readonly whistle = toneVoice('sine');
+  private readonly whine = toneVoice('triangle', 4);
+  private readonly tyres?: SquealVoice;
+  private readonly roll: NoiseVoice;
+  private readonly scrub: NoiseVoice;
+  private readonly rumble = noiseVoice('lowpass', 140, 1);
+  private readonly spray = noiseVoice('highpass', 2600, 0.7);
   private readonly rain = noiseVoice('highpass', 3200, 0.7);
-  private readonly wind = noiseVoice('bandpass', 1100, 0.9);
-  private readonly gravel = noiseVoice('bandpass', 2400, 1.4);
-  private readonly crowd = noiseVoice('bandpass', 800, 0.35);
-  private readonly roar = noiseVoice('bandpass', 1700, 0.6);
-  private readonly jet = noiseVoice('lowpass', 240, 0.8);
-  /** the crowd's cheer, 0…1, dying away */
-  private cheering = 0;
-  /** s to the pit limiter's next beep */
-  private limiterIn = 0;
   private lastSpeed = 0;
   private throttle = 0;
   private gear = 0;
-  /** seconds since you lifted off at high revs (the overrun pops), Infinity if you haven't */
-  private lifted = Infinity;
-  private rivalDistance?: number;
-  private bend = 1;
+  private boost = 0;
+  /** s left of a downshift's blip, and of the anti-lag's run of bangs */
+  private blip = 0;
+  private antilag = 0;
+  /** s to the limiter's next cut */
+  private limiter = 0;
+  /** s since the last lift's flutter, pssh or crackle (one a lift, not one a wobble of the throttle) */
+  private sinceLift = Infinity;
 
-  /** `rain`: how hard it's raining, 0…1 (a steady hiss). */
-  constructor(rain: number) {
+  /** `cls`: your car's class (its engine); `ground`: the stage's road; `rain`: how hard it's raining, 0…1. */
+  constructor(cls: CarClassKey = 'wrc', ground: Ground = 'tarmac', rain = 0) {
+    this.spec = ENGINES[cls];
+    this.ground = ground;
+    this.engine = engineVoice(timbreOf(this.spec));
+    this.tyres = ground === 'tarmac' ? squealVoice() : undefined;
+    const g = GROUNDS[ground];
+    this.roll = noiseVoice(g.roll[0], g.roll[1], g.roll[2]);
+    this.scrub = noiseVoice(g.slide[0], g.slide[1], g.slide[2]);
     this.setRain(rain);
-  }
-
-  /** A plane flying over: its low roar, as near as it is now (0 none … 1 right overhead). */
-  setJet(near: number): void {
-    this.jet.set(near * near * 0.16);
   }
 
   /** The rain's hiss as hard as it's raining now, 0…1. */
@@ -132,99 +213,125 @@ export class RaceSounds {
   }
 
   update(f: SoundFrame): void {
+    const spec = this.spec;
+    const g = GROUNDS[this.ground];
     // on the throttle while the car is gaining speed, or flat out at the top (eased, so the note doesn't flutter)
-    const gaining = f.dt > 0 && (f.speed > this.lastSpeed + 2 * f.dt || f.speed > f.top * 0.97) ? 1 : 0.2;
-    const slowing = f.dt > 0 && f.speed < this.lastSpeed - 25 * f.dt;
-    this.throttle += (gaining - this.throttle) * Math.min(1, f.dt * 8);
+    const gaining = f.dt > 0 && (f.speed > this.lastSpeed + 2 * f.dt || f.speed > f.top * 0.97) ? 1 : 0.15;
+    const was = this.throttle;
+    this.throttle += (gaining - this.throttle) * Math.min(1, f.dt * 9);
     this.lastSpeed = f.speed;
-    const note = engineNote(f.speed, f.top, this.throttle);
-    // an upshift: the ignition cut, and its crack
-    if (note.gear > this.gear && this.throttle > 0.5) {
-      this.engine.cut(0.045);
-      pop(0.45, 1500);
-    }
-    this.gear = note.gear;
-    // lifting at high revs: the exhaust pops and crackles for a moment
-    if (slowing && this.throttle < 0.5 && note.freq > 420 && f.speed > 90) this.lifted = Math.min(this.lifted, 0);
-    else if (!slowing) this.lifted = Infinity;
-    if (this.lifted < 1.4) {
-      this.lifted += f.dt;
-      if (Math.random() < 9 * f.dt) pop(0.2 + Math.random() * 0.35, 500 + Math.random() * 700);
-    }
-    this.engine.set(note.freq, note.gain, note.brightness);
-    if (f.rival) {
-      const r = engineNote(f.rival.speed, f.top, 0.7);
-      const near = Math.max(0, 1 - f.rival.distance / 260);
-      // its pitch bent by how fast it's closing (a jump means a different car: no bend from that)
-      const closing = this.rivalDistance !== undefined && f.dt > 0 ? (this.rivalDistance - f.rival.distance) / f.dt : 0;
-      const bend = Math.abs(closing) < 600 ? doppler(closing) : this.bend;
-      this.bend += (bend - this.bend) * Math.min(1, f.dt * 6);
-      this.rivalDistance = f.rival.distance;
-      this.rival.set(r.freq * 1.03 * this.bend, r.gain * 0.6 * near * near, r.brightness * 0.8);
-    } else {
-      this.rivalDistance = undefined;
-      this.rival.set(IDLE_HZ, 0, 0);
-    }
     const moving = Math.min(1, f.speed / 120);
     const slide = Math.min(1, Math.max(0, f.slide - 40) / 160);
-    this.tyres.set(slide * 0.1, slide);
-    this.rumble.set(f.onRough ? 0.25 * moving : 0);
-    this.kerb.set(f.onKerb && !f.onRough ? 0.1 * moving : 0);
-    this.wind.set((f.tow ?? 0) * 0.07);
-    // the gravel's crunch: grainy, a stone at a time
-    this.gravel.set(f.onGravel ? 0.12 * moving * (0.35 + 0.65 * Math.random()) : 0);
-    // the crowd: a murmur by the stands, a cheer dying away
-    this.cheering = Math.max(0, this.cheering - CROWD.fade * f.dt);
-    const crowd = crowdGain(f.crowd ?? 0, this.cheering);
-    this.crowd.set(crowd);
-    this.roar.set(crowd * this.cheering * 0.8);
-    // the pit limiter's beep
-    if (f.limiter) {
-      this.limiterIn -= f.dt;
-      if (this.limiterIn <= 0) {
-        beep(1450, 0.06, 0.07, 'square');
-        this.limiterIn = LIMITER_BEEP;
+    // (in the air, or sliding on loose ground, the wheels spin up)
+    const spin = f.airborne ? 1 : this.ground === 'tarmac' ? slide * 0.3 : slide;
+    const note = engineNote(spec, f.speed, f.top, this.throttle, spin);
+    this.boost = stepBoost(spec, this.boost, this.throttle, note.rev, f.dt);
+    // an upshift: the ignition cut, and its crack (a sequential box's clunk)
+    if (note.gear > this.gear && this.throttle > 0.5) {
+      this.engine.cut(spec.shift);
+      if (spec.sequential) thump(0.07);
+      pop(spec.turbo > 0 ? 0.25 : 0.4, 1400);
+    }
+    // a downshift: a blip of the throttle
+    if (note.gear < this.gear && f.speed > 20) {
+      this.blip = 0.13;
+      if (spec.lift === 'antilag' || spec.lift === 'crackle') pop(0.3, 700 + Math.random() * 400, 0.08);
+    }
+    this.gear = note.gear;
+    // lifting with the turbo on boost: what this engine does with it
+    this.sinceLift += f.dt;
+    if (was > 0.6 && this.throttle <= 0.6 && f.speed > 60 && this.sinceLift > LIFT_GAP) {
+      this.lift(note.rev);
+      this.sinceLift = 0;
+    }
+    // the anti-lag: bangs and crackles all the while you're off the throttle at speed
+    if (spec.lift === 'antilag') {
+      if (this.throttle < 0.5 && note.rev > 0.4 && f.speed > 40) this.antilag = 0.9;
+      else this.antilag = Math.max(0, this.antilag - f.dt * 3);
+      if (this.antilag > 0 && Math.random() < f.dt * 11) {
+        if (Math.random() < 0.45) bang(0.3 + Math.random() * 0.4);
+        else pop(0.3 + Math.random() * 0.4, 500 + Math.random() * 900);
       }
-    } else this.limiterIn = 0;
+    }
+    // the limiter, flat out at the redline
+    if (note.rev > 0.985 && this.throttle > 0.8) {
+      this.limiter -= f.dt;
+      if (this.limiter <= 0) {
+        this.engine.cut(0.03);
+        this.limiter = LIMITER;
+      }
+    } else this.limiter = 0;
+    this.blip = Math.max(0, this.blip - f.dt);
+    const blip = this.blip > 0 ? 1.08 : 1;
+    this.engine.set(note.freq * blip, note.gain, this.blip > 0 ? Math.max(note.brightness, 0.8) : note.brightness);
+    // the turbo's whistle, and the gearbox's whine
+    this.whistle.set(1700 + 4200 * this.boost * note.rev, spec.turbo * this.boost * this.boost * 0.022);
+    this.whine.set((note.rpm / 60) * 7.5, spec.whine * 0.012 * moving);
+    // the ground
+    this.roll.set(f.airborne ? 0 : g.roll[3] * moving * (this.ground === 'tarmac' ? 1 : 0.7 + 0.3 * Math.random()));
+    this.tyres?.set(f.airborne ? 0 : slide * 0.09, slide);
+    this.scrub.set(f.airborne ? 0 : g.slide[3] * slide * moving * (0.55 + 0.45 * Math.random()));
+    this.rumble.set(f.onRough && !f.airborne ? 0.24 * moving : 0);
+    this.spray.set(f.airborne ? 0 : (f.wetness ?? 0) * 0.06 * moving);
+    // stones off the floor and the arches, more off the road and sliding
+    const stones = g.stones * moving * (1 + slide + (f.onRough ? 1.5 : 0));
+    if (!f.airborne && Math.random() < f.dt * stones) burst('bandpass', 2600 + Math.random() * 3600, 7, 0.03, 0.04 + Math.random() * 0.05);
   }
 
-  /** The crowd cheers: `how` loud (0…1; a start, an overtake, a crash, the flag). */
-  cheer(how: number): void {
-    this.cheering = Math.min(1, this.cheering + how);
+  /** The driver lifts with the turbo on boost (or a non-turbo engine high in the revs). */
+  private lift(rev: number): void {
+    const b = this.boost;
+    switch (this.spec.lift) {
+      case 'flutter':
+        // the wastegate's chatter: stu-tu-tu-tu
+        if (b > 0.4) for (let i = 0; i < 7; i++) sweep(2400, 1500, 4, 0.04, 0.09 * b * (1 - i / 8), i * 0.045);
+        break;
+      case 'blowoff':
+        if (b > 0.4) sweep(5200, 1300, 1.4, 0.42, 0.1 * b);
+        break;
+      case 'antilag':
+        bang(0.6);
+        break;
+      case 'crackle':
+        if (rev > 0.6) for (let i = 0; i < 3; i++) pop(0.25 + Math.random() * 0.25, 600 + Math.random() * 700, 0.05 + i * (0.06 + Math.random() * 0.08));
+        break;
+    }
   }
 
-  /** Metal on tarmac or on a wall, sparks flying: `strength` 0…1. */
+  /** A flame out of your exhaust (drawCars): its pop, or the bang of a turbo's. */
+  flame(): void {
+    if (this.spec.turbo > 0 && Math.random() < 0.5) bang(0.35 + Math.random() * 0.3);
+    else pop(0.4 + Math.random() * 0.35, 450 + Math.random() * 700);
+  }
+
+  /** Landing a jump at `vz` px/s down: the thud of the suspension bottoming out. */
+  land(vz: number): void {
+    thump(Math.min(1, vz / 450));
+    burst('lowpass', 500, 0.8, 0.18, Math.min(0.2, vz / 2500));
+  }
+
+  /** Metal on a rock or a tree, sparks flying: `strength` 0…1. */
   scrape(strength: number): void {
     const s = Math.min(1, strength);
     burst('highpass', 2600, 0.8, 0.12 + 0.2 * s, 0.12 * s);
     burst('bandpass', 4200, 2, 0.08 + 0.12 * s, 0.08 * s, 0.02);
   }
 
-  /** The team radio keyed: a click and a burst of squelch (and again, softer, as it closes after `talk` s). */
-  radio(talk = 1.6): void {
-    beep(1900, 0.03, 0.08, 'square');
-    burst('bandpass', 1800, 2.5, 0.16, 0.09);
-    burst('bandpass', 1800, 2.5, 0.1, 0.05, talk);
-    beep(1500, 0.03, 0.05, 'square', talk + 0.08);
-  }
-
-  /** Engine and ground to silence (e.g. your car is out of the race). */
+  /** Engine and ground to silence (e.g. your car is out of the stage). */
   quiet(): void {
-    this.engine.set(IDLE_HZ, 0, 0);
-    this.rival.set(IDLE_HZ, 0, 0);
-    this.tyres.set(0, 0);
+    this.engine.set(220, 0, 0);
+    this.whistle.set(2000, 0);
+    this.whine.set(1000, 0);
+    this.tyres?.set(0, 0);
+    this.roll.set(0);
+    this.scrub.set(0);
     this.rumble.set(0);
-    this.kerb.set(0);
-    this.wind.set(0);
-    this.gravel.set(0);
-    this.crowd.set(0);
-    this.roar.set(0);
-    this.jet.set(0);
+    this.spray.set(0);
   }
 
-  /** Silence and stop every voice for good (the race view is closing). */
+  /** Silence and stop every voice for good (the stage's view is closing). */
   dispose(): void {
-    for (const v of [this.engine, this.rival, this.tyres, this.rumble, this.kerb, this.rain, this.wind, this.gravel, this.crowd, this.roar, this.jet]) v.stop();
+    for (const v of [this.engine, this.whistle, this.whine, this.tyres, this.roll, this.scrub, this.rumble, this.spray, this.rain]) v?.stop();
   }
 
   /** A hit: `strength` 0…1. */
@@ -232,48 +339,22 @@ export class RaceSounds {
     thump(strength);
   }
 
-  /** The gopher hit, sent flying: a soft bump and a cartoon boing. */
-  boing(): void {
-    thump(0.15);
-    [330, 494, 659].forEach((f, i) => beep(f, 0.09, 0.12, 'triangle', i * 0.05));
-  }
-
-  /** One of the five start lights coming on. */
+  /** One of the countdown's beeps. */
   light(): void {
     beep(520, 0.18, 0.2);
   }
 
-  /** Lights out. */
+  /** Go. */
   go(): void {
     beep(880, 0.45, 0.22);
   }
 
-  /** Your chequered flag: a rising arpeggio. */
+  /** Your finish: a rising arpeggio. */
   flag(): void {
     [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 0.18, 'triangle', i * 0.12));
   }
 
-  /** Your last lap: two strikes of a bell. */
-  finalLap(): void {
-    for (const at of [0, 0.28]) {
-      beep(1568, 0.5, 0.14, 'sine', at);
-      beep(3136, 0.25, 0.05, 'sine', at);
-    }
-  }
-
-  /** A champagne cork: the pop, then the fizz. */
-  cork(): void {
-    pop(1, 700);
-    burst('highpass', 3200, 0.7, 0.9, 0.06, 0.04);
-  }
-
-  /** A firework far off: a soft thud and a crackle. */
-  firework(): void {
-    pop(0.35, 240);
-    burst('highpass', 2400, 0.9, 0.35, 0.03, 0.12);
-  }
-
-  /** A new lap record (or the race's fastest lap). */
+  /** A new best time. */
   record(): void {
     beep(988, 0.12, 0.16, 'triangle');
     beep(1319, 0.25, 0.16, 'triangle', 0.1);
