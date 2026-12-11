@@ -76,13 +76,16 @@ describe.each(EXPECT)('the $id stage', ({ id, time }) => {
   const n = track.samples.length;
   const cellAt = (x: number, y: number) => circuit.cells[Math.floor(y / 16) * circuit.width + Math.floor(x / 16)];
 
-  it('is an open road of the right length with run-off, kerbs and gravel, walled in', () => {
+  it('is an open road of the right length with run-off, gravel and (on dirt) berms, walled in', () => {
     expect(track.open).toBe(true);
     expect(track.stage).toEqual(stageById(id)!.stage);
     const whole = ROAD.start + spec.length + ROAD.runout;
     expect(track.length).toBeGreaterThan(whole - 50);
     expect(track.length).toBeLessThan(whole * 1.3);
-    for (const c of ['track', 'kerb', 'grass', 'gravel', 'wall'] as const) expect(circuit.cells).toContain(c);
+    for (const c of ['track', 'grass', 'gravel', 'wall'] as const) expect(circuit.cells).toContain(c);
+    // (a tarmac stage is an ordinary road: no kerbs)
+    if (spec.surface === 'tarmac') expect(circuit.cells).not.toContain('kerb');
+    else expect(circuit.cells).toContain('kerb');
   });
 
   it('is on dirt unless it is a tarmac stage', () => {

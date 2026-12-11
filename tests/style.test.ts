@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { REFERENCE, carClass } from '../src/engine/driving';
+import { REFERENCE, carClass, newCar, stepCar } from '../src/engine/driving';
+import type { Grid } from '../src/engine/sim';
 import { useSave, type SaveStore } from '../src/engine/save';
 import { useStore } from '../src/engine/storage';
 import { NORMAL, handlingFor } from '../src/f1/difficulty';
+import { CLASSES } from '../src/f1/cars';
+import { buildCircuit } from '../src/f1/circuit';
+import { newRace } from '../src/f1/raceControl';
+import { lineCornerSpeed, lineDecel } from '../src/f1/racing';
+import { stageById } from '../src/f1/stages';
 import { CC_SAVE } from '../src/f1/save';
 import * as THREE from 'three';
 import { HD2D_VIEW } from '../src/engine/look';
@@ -35,6 +41,35 @@ describe('the stage car', () => {
     expect(soft.crashThreshold).toBeGreaterThan(h.crashThreshold);
     expect(soft.noRolls).toBe(true);
   });
+
+  /** share of its health a car in `cls` loses going `at` px/s into a wall to the east, `angle` off head-on (`gas`: driven on into it for 3 s; otherwise the one hit, coasting) */
+  const hit = (cls: (typeof CLASSES)[number], at: number, angle: number, gas = true) => {
+    const W = 40;
+    const grid: Grid = { width: W, height: W, tile: 32, solid: Array.from({ length: W * W }, (_, k) => k % W >= 30) };
+    const car = newCar(rallyCar(cls), 900, 600, Math.PI / 2 - angle);
+    Object.assign(car, { vx: Math.sin(car.heading) * at, vy: -Math.cos(car.heading) * at });
+    const p = styleHandling(handlingFor(NORMAL));
+    for (let k = 0; k < (gas ? 180 : 60); k++) stepCar(car, { handbrake: false, steer: gas ? { x: Math.sin(car.heading), y: -Math.cos(car.heading) } : undefined }, p, 1 / 60, grid);
+    return 1 - car.health / car.cls.health;
+  };
+
+  it('a corner missed into the trees costs some of the car, in every class, on dirt as on tarmac; a brush along them nothing', () => {
+    for (const cls of CLASSES) {
+      // (off the road: the car down to its off-road speed)
+      const offRoad = rallyCar(cls).topSpeed * TOP_DOWN.offRoad;
+      const lost = hit(cls, offRoad, 0);
+      expect(lost, cls.id).toBeGreaterThan(0.1);
+      expect(lost, cls.id).toBeLessThan(0.5);
+      expect(hit(cls, offRoad, (75 * Math.PI) / 180, false), cls.id).toBe(0);
+    }
+    // (the stage's threshold is the same on gravel: dirt doesn't raise it again)
+    const h = styleHandling(handlingFor(NORMAL));
+    for (const id of ['ss-pine-ridge', 'ss-vineyards']) {
+      const c = buildCircuit(stageById(id)!, { cornerSpeed: lineCornerSpeed(rallyCar(), h), decel: lineDecel(rallyCar()) });
+      const s = c.slots[0];
+      expect(newRace(c.track, c.grid, h, 1, [{ car: newCar(rallyCar(), s.x, s.y, s.heading) }]).handling.crashThreshold, id).toBe(TOP_DOWN.crashThreshold);
+    }
+  }, 30_000);
 
   it('keeps stage bests under the key they were saved with before', () => {
     expect(bestKey('ss-pine-ridge')).toBe('ss-pine-ridge@topdown');

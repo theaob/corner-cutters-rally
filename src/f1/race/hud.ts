@@ -128,9 +128,14 @@ export function createHud(scheme: Scheme, difficulty: Difficulty) {
   /** Lay the HUD out over the landscape screen. */
   const place = () => {
     delete readout.dataset.base;
-    style(readout, { left: '12px', top: '14px', fontSize: '12px', lineHeight: 'normal', width: 'auto' });
-    // (under the deck's strip, the stage's number, top middle)
-    style(cardSlot, { top: '52px', left: '50%', right: 'auto', width: 'auto', maxWidth: '60%', transform: 'translateX(-50%)' });
+    // (the top row's three boxes, this one, the stage's strip top middle and the pause and restart buttons top right, all
+    // the same height from the same top: 12px down, 48px tall (game.css, html.split.desktop .strip); the rows centred in it)
+    style(readout, {
+      left: '12px', top: '12px', fontSize: '12px', lineHeight: '14px', width: 'auto', minHeight: '48px', boxSizing: 'border-box',
+      padding: '3px 10px', borderRadius: '8px', background: 'rgba(21,20,31,.82)', alignContent: 'center',
+    });
+    // (under the top row: the deck's strip, the stage's number, top middle)
+    style(cardSlot, { top: '68px', left: '50%', right: 'auto', width: 'auto', maxWidth: '60%', transform: 'translateX(-50%)' });
     banner.style.top = '180px';
     style(lesson, { top: 'auto', bottom: '18%' });
     // (clear of the buttons down the right edge: on to the rally is one of them)

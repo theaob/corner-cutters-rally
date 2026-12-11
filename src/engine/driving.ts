@@ -172,6 +172,8 @@ export interface HandlingParams {
   damageSlow: number;
   /** hits and slides never roll the car over */
   noRolls?: boolean;
+  /** the crash threshold is final, whatever the surface (a rally stage sets its own: dirt doesn't raise it again) */
+  thresholdSet?: boolean;
 }
 
 export const DEFAULT_HANDLING: HandlingParams = {

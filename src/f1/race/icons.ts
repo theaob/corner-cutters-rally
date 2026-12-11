@@ -37,8 +37,8 @@ export type IconName = keyof typeof ART;
 /** px of each of the icon's pixels at `size` px across */
 const PIXELS = 7;
 
-/** Icon `name` as an inline SVG `size` px square, in the text's colour (currentColor). */
-export function iconSvg(name: IconName, size = 9): string {
+/** Icon `name` as an inline SVG `size` square (px, or a CSS length such as 0.625em), in the text's colour (currentColor). */
+export function iconSvg(name: IconName, size: number | string = 9): string {
   const rects: string[] = [];
   ART[name].forEach((row, y) => [...row].forEach((c, x) => c === '#' && rects.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`)));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PIXELS} ${PIXELS}" width="${size}" height="${size}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" style="display:block">${rects.join('')}</svg>`;

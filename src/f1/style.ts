@@ -13,9 +13,10 @@ export const TOP_DOWN = {
   zeroToTop: 1.1,
   /** the share of top speed and grip kept off the road (the reference car's: 0.25) */
   offRoad: 0.75,
-  /** the crash damage against the difficulty's, and px/s of impact that do none at all */
-  crashDamage: 0.35,
-  crashThreshold: 110,
+  /** the crash damage against the difficulty's, and px/s of impact (straight into it) that do none at all, on any
+   * surface: a brush along the trees costs nothing, a corner missed into them a block or so of the car (NORMAL) */
+  crashDamage: 0.55,
+  crashThreshold: 70,
   /** the camera (CLASSIC's, north up): its zoom, and px it looks ahead of the car the way it's going at top speed, with
    * the road running up the screen (SIGHT: other ways it pulls back and looks further) */
   zoom: 0.55,
@@ -200,9 +201,10 @@ export function rallyCar(cls: ClassTuning = TODAY): CarClass {
   return { ...car, health: car.health * cls.tough, offRoad: TOP_DOWN.offRoad };
 }
 
-/** The stage's driving rules: the roadside forgives, and doesn't roll the car. */
+/** The stage's driving rules: the roadside forgives, and doesn't roll the car. The threshold holds on dirt too (it was
+ * doubled there once, on top of this one: on gravel, snow and sand no crash short of flat out head-on did any damage). */
 export function styleHandling(h: HandlingParams): HandlingParams {
-  return { ...h, crashDamage: h.crashDamage * TOP_DOWN.crashDamage, crashThreshold: TOP_DOWN.crashThreshold, noRolls: true };
+  return { ...h, crashDamage: h.crashDamage * TOP_DOWN.crashDamage, crashThreshold: TOP_DOWN.crashThreshold, thresholdSet: true, noRolls: true };
 }
 
 /** The key a stage's best time is kept under (as it was saved when TOP-DOWN was one of two styles, so those times stay). */
