@@ -2070,6 +2070,8 @@ html.split .controls {
     border-radius: 50%;
     font-size: 0;
     justify-content: center;
+    /* (no gap: the name beside the icon is out of sight, and the gap kept for it pushed the icon 3px left) */
+    gap: 0;
   }
   html.split.desktop .face .label {
     display: none;
