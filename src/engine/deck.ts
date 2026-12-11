@@ -171,8 +171,9 @@ export const DECK_ICONS: Record<string, string> = {
   RACE: fill('M7 4l13 8-13 8z'),
   SKIP: fill('M4 5l10 7-10 7zM16 5h3.5v14H16z'),
   NEXT: fill('M4 5l10 7-10 7zM16 5h3.5v14H16z'),
-  AGAIN: stroke('M19 12a7 7 0 1 1-2.5-5.4') + fill('M14 3.5h7v7z'),
-  RESTART: stroke('M19 12a7 7 0 1 1-2.5-5.4') + fill('M14 3.5h7v7z'),
+  // (the ring and its arrowhead's whole shape centred in the box: the ring drawn a little left and down of the middle)
+  AGAIN: stroke('M18 12.75a7 7 0 1 1-2.5-5.4') + fill('M13 4.25h7v7z'),
+  RESTART: stroke('M18 12.75a7 7 0 1 1-2.5-5.4') + fill('M13 4.25h7v7z'),
   EXIT: stroke('M20 12H6') + fill('M11 5l-8 7 8 7z'),
   MENU: stroke('M20 12H6') + fill('M11 5l-8 7 8 7z'),
   BACK: stroke('M20 12H6') + fill('M11 5l-8 7 8 7z'),
