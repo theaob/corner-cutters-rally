@@ -210,7 +210,8 @@ export function startBackdrop(host: HTMLElement, layout: CircuitLayout, still?: 
     else focus.lerp(target, 1 - Math.exp(-frameDt * 1.6));
     camera.position.set(focus.x, focus.y + Math.sin(pitch) * dist, focus.z + Math.cos(pitch) * dist);
     camera.lookAt(focus);
-    world.followSun(focus);
+    camera.updateMatrixWorld();
+    world.followSun(focus, camera);
     world.animate(now / 1000, race.entrants.map((e) => e.car));
     post.render(dt, { bloom: HD2D_VIEW.bloom, blur: HD2D_VIEW.blur, bloomOn: !lite, blurOn: !lite });
     // (faded in once a few frames are drawn: the first can take a while, compiling the shaders)

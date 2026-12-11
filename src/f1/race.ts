@@ -1120,7 +1120,9 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
       camera.translateX(o.x);
       camera.translateY(o.y);
     }
-    world.followSun(focus);
+    // (the shadows fitted to all the camera shows, however wide the screen)
+    camera.updateMatrixWorld();
+    world.followSun(focus, camera);
     if (race.phase === 'racing') world.setStartClock(undefined);
     world.animate(performance.now() / 1000, race.entrants.filter(running).map((e) => e.car));
     // the weather's look, eased as the road wets and dries and the rain comes and goes (redone only as it changes)
