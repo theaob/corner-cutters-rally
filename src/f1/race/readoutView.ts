@@ -6,11 +6,15 @@
 import { iconSvg } from './icons';
 import { readoutRows } from './readout';
 
-/** The readout's grid: the icons, the labels and the values, each in a column of its own. */
-export const READOUT_GRID = { display: 'grid', gridTemplateColumns: 'max-content max-content max-content', columnGap: '4px', alignItems: 'center' };
+/**
+ * The readout's grid: the icons, the labels and the values, each in a column of its own, all on the line's baseline
+ * (centring the boxes left the icons a pixel high on a phone: the font's letters don't sit in the middle of its line).
+ */
+export const READOUT_GRID = { display: 'grid', gridTemplateColumns: 'max-content max-content max-content', columnGap: '4px', alignItems: 'baseline' };
 
-/** px square of the readout's icons (the size of a capital letter) */
-const ICON = 8;
+/** the readout's icons: as tall as a capital letter (Silkscreen's capitals are 5 of its 8 pixels to the em), so standing
+ * on the baseline each one spans its line's capitals exactly, whatever the font's size */
+const ICON = '0.625em';
 
 /** What a painted run holds: the shape its rows had (icons, labels, spans) and the value cells to update in place. */
 interface Painted {
@@ -55,7 +59,8 @@ export function paintRows(el: HTMLElement, text: string): void {
   for (const r of rows) {
     const mark = document.createElement('span');
     if (r.icon) mark.innerHTML = iconSvg(r.icon, ICON);
-    Object.assign(mark.style, { display: 'flex', justifyContent: 'center', width: `${ICON}px` });
+    // (an inline-flex box's baseline is its icon's bottom: the icon stands on the line's baseline like a letter)
+    Object.assign(mark.style, { display: 'inline-flex', justifyContent: 'center', width: ICON, height: ICON });
     cells.push(mark);
     if (r.span) {
       const both = document.createElement('span');
