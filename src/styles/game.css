@@ -1984,15 +1984,7 @@ html.split:not(.results-up):not(.paused):not(.ceremony) #deck.driving .split-pad
   user-select: none;
   -webkit-user-select: none;
 }
-.split-pad::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 28%;
-  bottom: 12%;
-  border-left: 1px dashed rgba(255, 255, 255, 0.14);
-  pointer-events: none;
-}
+/* (no line down the middle between the halves: over the road it read as a seam in the picture; Onur, 2026-12-11) */
 /* the halves themselves: unseen while you drive; on the controls lap (race.ts sets #deck[data-teach]) the one to hold
    (or both) glows gold and pulses, and lights up fully while it's held */
 .split-pad .half {
