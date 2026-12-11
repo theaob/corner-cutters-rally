@@ -1,5 +1,5 @@
 // A stage in 3D: the road painted over the ground (gravel and earth, packed
-// snow, sand, or tarmac with white edge lines and red-and-white kerbs), the
+// snow, sand, or a tarmac public road: white edge lines and a dashed centre line, no kerbs), the
 // start, finish and stop lines, all draped over the road's heights; the start gantry and clock and the finish
 // boards (stageDressing.ts); the spectators (spectators.ts); the trees and rocks along it (forest3d.ts), and the
 // scenery beyond: a forest, the mountains, the snow or the desert.
@@ -9,7 +9,7 @@ import { canvas } from '../engine/render/sprites';
 import { pixelTexture } from '../engine/render/textures';
 import { addDaylight, type Daylight } from '../engine/render/daylight';
 import type { Pt } from './racing';
-import { HALF_WIDTH, KERB, TILE as T, kerbed, type Circuit } from './circuit';
+import { HALF_WIDTH, LANES, TILE as T, type Circuit } from './circuit';
 import { DRY, type Weather } from './weather';
 import { buildForest } from './forest3d';
 import { buildCamels } from './camels';
@@ -295,51 +295,22 @@ function paint(circuit: Circuit): HTMLCanvasElement {
       x.fillRect(Math.round(q.x), Math.round(q.y), 2, 1);
     }
   }
-  // white edge lines (none on dirt: its berms are its edges)
-  x.strokeStyle = '#e8e8ee';
-  x.lineWidth = 2;
-  for (const side of dirt ? [] : [-1, 1]) {
-    path(offset(side * (HALF_WIDTH - 2)));
-    x.stroke();
-  }
-  // kerbs on the bends: a red-and-white band just inside each edge along every kerbed stretch (KERB), its stripes
-  // all the same length measured along the kerb itself (so as long round the inside of a bend as round the
-  // outside), each kerb starting on red; drawn as quads that share their edges, so there are no gaps on a curve
-  // (none on dirt: its berms instead)
-  const kerbs = dirt ? track.samples.map(() => false) : kerbed(track);
-  const n = pts.length;
-  for (const side of [-1, 1]) {
-    const inner = offset(side * KERB.inner);
-    const outer = offset(side * KERB.outer);
-    const mid = offset(side * (KERB.inner + KERB.outer) * 0.5);
-    // each kerbed stretch, from its first sample to its last
-    for (let i = 0; i < n; i++) {
-      if (!kerbs[i] || kerbs[(i - 1 + n) % n]) continue;
-      let end = i;
-      while (kerbs[(end + 1) % n] && (end + 1) % n !== i) end++;
-      let along = 0;
-      for (let k = i; k < end; k++) {
-        const a = k % n;
-        const b = (k + 1) % n;
-        const seg = Math.hypot(mid[b].x - mid[a].x, mid[b].y - mid[a].y);
-        // this step cut where the stripes change, each piece filled in its stripe's colour
-        let t0 = 0;
-        while (t0 < 1 - 1e-6) {
-          const stripe = Math.floor((along + t0 * seg) / KERB.stripe + 1e-6);
-          const t1 = seg > 0 ? Math.min(1, ((stripe + 1) * KERB.stripe - along) / seg) : 1;
-          const lerp = (p: Pt[], t: number) => ({ x: p[a].x + (p[b].x - p[a].x) * t, y: p[a].y + (p[b].y - p[a].y) * t });
-          const q = [lerp(inner, t0), lerp(outer, t0), lerp(outer, t1), lerp(inner, t1)];
-          x.fillStyle = stripe % 2 === 0 ? '#d8323c' : '#f4f4f8';
-          x.beginPath();
-          q.forEach((v, j) => (j ? x.lineTo(v.x, v.y) : x.moveTo(v.x, v.y)));
-          x.closePath();
-          x.fill();
-          t0 = t1;
-        }
-        along += seg;
-      }
+  // a public road's markings on tarmac (none on dirt: its berms are its edges): a white line down each edge and a
+  // dashed one down the middle between the two lanes, unbroken round the bends (no kerbs: it's an ordinary road)
+  if (!dirt) {
+    x.strokeStyle = LANES.paint;
+    x.lineWidth = LANES.edge;
+    for (const side of [-1, 1]) {
+      path(offset(side * (HALF_WIDTH - LANES.inset)));
+      x.stroke();
     }
+    x.lineWidth = LANES.centre;
+    x.setLineDash([LANES.dash, LANES.gap]);
+    path(pts);
+    x.stroke();
+    x.setLineDash([]);
   }
+  const n = pts.length;
   // a white line across the road at the start, at the flying finish and at the stop control past it, edge to edge,
   // square to the road (the splits are timed, but not painted: a stage's aren't)
   const stage = track.stage;
