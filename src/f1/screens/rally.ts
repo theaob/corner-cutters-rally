@@ -17,6 +17,7 @@ import { menuPick, menuTick } from '../sounds';
 import { formatTime as fmt } from '../time';
 import { layoutById } from '../layouts';
 import { weatherById } from '../weather';
+import { clockOf, lightOf } from '../timeOfDay';
 import type { Scheme } from '../crews';
 import { CARS, classById, classOf, unlockedCars } from '../cars';
 import { pickCar, yourCar } from '../career';
@@ -375,7 +376,7 @@ export function showRally(host: HTMLElement, services: Services, o: RallyScreen,
         const info = panel(
           ...(round >= 0 ? [line(t('ROUND {n} OF {total}', { n: round + 1, total: ROUNDS.length }), 'var(--muted)')] : []),
           line(`${t('SS{n} OF {total}', { n: k + 1, total: e.stages.length })} · ${layout?.name.toUpperCase() ?? ''}`, 'var(--gold)'),
-          line(`${upper(t(layout?.about ?? ''))} · ${t(weatherById(next.weather)?.name ?? '')}`, 'var(--accent-b)'),
+          line(`${upper(t(layout?.about ?? ''))} · ${t(weatherById(next.weather)?.name ?? '')} · ${startOf(next.start)}`, 'var(--accent-b)'),
           line(`${t('YOUR CAR: {n}%', { n: health })}${health < 100 ? ` · ${t('DAMAGED')}` : ''}${k > 0 && serviceAfter(rally, k - 1) ? ` · ${t('FRESH FROM SERVICE')}` : ''}`, health < 60 ? COLOR.red : 'var(--text)'),
         );
         if (round >= 0 && k === e.stages.length - 1) info.append(line(t('POWER STAGE · BONUS POINTS FOR THE TOP 5'), 'var(--gold)'));
@@ -464,4 +465,11 @@ export function showRally(host: HTMLElement, services: Services, o: RallyScreen,
     };
     requestAnimationFrame(tick);
   });
+}
+
+/** A stage's start as its card shows it: the clock, and DAWN, DUSK or NIGHT if it's run in the dark. */
+function startOf(start = 12): string {
+  const light = lightOf(start);
+  const words = { DAWN: t('DAWN'), DUSK: t('DUSK'), NIGHT: t('NIGHT') };
+  return light ? `${clockOf(start)} ${words[light]}` : clockOf(start);
 }

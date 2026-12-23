@@ -441,7 +441,7 @@ async function showStage(id: number, stage: CircuitLayout, mode: 'rally' | 'free
   const view: StandaloneView = await stageOn(stage, quit, rally && next
     ? {
         scheme: schemeById(yours?.scheme ?? crewById(yours?.crew)?.scheme) ?? savedScheme(), car: carById(yours?.car) ?? yourCar(), difficulty: difficultyById(rally.difficulty) ?? NORMAL,
-        weather: weatherById(next.weather) ?? DRY, mode: 'rally', rally: { rally, stage: nextStage(rally), onDone: home },
+        weather: weatherById(next.weather) ?? DRY, hour: next.start, mode: 'rally', rally: { rally, stage: nextStage(rally), onDone: home },
       }
     : { scheme: savedScheme(), difficulty: NORMAL, weather: DRY, mode: 'tutorial' })({ host: screen, services, fit });
   if (id !== routeId) {

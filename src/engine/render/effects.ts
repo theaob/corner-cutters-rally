@@ -180,11 +180,20 @@ export class Particles {
     }
   }
 
+  /** the light the smoke's seen in (white by day: it's unlit, so at night it would glow); flames and sparks glow anyway */
+  private readonly light = new THREE.Color(1, 1, 1);
+
+  /** The light the smoke is seen in from now on. */
+  setLight(color: THREE.Color): void {
+    this.light.copy(color);
+  }
+
   private spawn(x: number, z: number, y: number, color: number, life: number, size: number, rise: number, additive: boolean): Puff {
     const p = this.pool[this.next];
     this.next = (this.next + 1) % this.pool.length;
     const m = p.sprite.material;
     m.color.setHex(color);
+    if (!additive) m.color.multiply(this.light);
     m.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
     p.sprite.position.set(x + (Math.random() - 0.5) * 6, y, z + (Math.random() - 0.5) * 6);
     p.sprite.scale.setScalar(size);
