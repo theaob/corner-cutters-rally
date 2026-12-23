@@ -6,10 +6,11 @@
 // and there a tree or rock standing alone in front of it: solid tiles, each
 // with a tree or a rock drawn on it (forest3d.ts's roadsideOf).
 
-import type { Grid } from '../engine/sim';
+import { groundAt, type Grid } from '../engine/sim';
 import type { CircuitLayout } from './layouts';
 import { buildTrack, type Track } from './racing';
-import { RIVIERA, inTunnel, ledgeLift, slopeAt } from './riviera';
+import { RIVIERA, coastOf, inTunnel, ledgeLift, shoreAt, slopeAt } from './riviera';
+import { CASTLE, LAKE, LAND, MILL, RIVER, SEA, hillsAt, lakeRadius, lineIndex, planRiver, seedOf, smoothstep, type River } from './landscape';
 
 export const TILE = 16;
 /** px from the centreline to the track edge */
@@ -217,6 +218,20 @@ export interface Circuit {
   roof?: boolean[];
   /** on the Riviera: whether each tile is sea */
   sea?: boolean[];
+  /** px past the road's edge to the treeline at each of the track's samples, each side (treeline's) */
+  edges: [number[], number[]];
+  /** in the land past the treeline (layout.land, landscape.ts): whether each tile is water (a river's, a lake's, the sea's) */
+  water?: boolean[];
+  /** and whether each is a bridge's (the parapets along the road where it crosses the river) */
+  bridge?: boolean[];
+  /** the river's middle, if it has one */
+  river?: River;
+  /** the water's shapes, to paint smooth (px, the map's): the river's middle, the lake's middle and size, the sea's shore */
+  waters?: ({ kind: 'river'; pts: { x: number; y: number }[] } | { kind: 'lake'; x: number; y: number; r: number; seed: number } | { kind: 'sea'; shore: (x: number) => number })[];
+  /** the landmarks standing in it: where (px), which way they face, and the ground under them */
+  landmarks?: { kind: 'castle' | 'mill'; x: number; y: number; angle: number }[];
+  /** the land's height past the map's edge (px, the map's), and whether it's water there; and the level it eases to far out */
+  beyond?: { height: (x: number, y: number) => number; water: (x: number, y: number) => boolean; level: number };
 }
 
 export interface CircuitOptions {
@@ -304,6 +319,15 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
   const tunnel = layout.tunnels?.length ? track.samples.map((p) => inTunnel(layout.tunnels, p.s)) : undefined;
   if (tunnel) for (let i = 0; i < n; i++) if (tunnel[i]) along[i] = against[i] = RIVIERA.wall;
   const roof = tunnel ? new Array<boolean>(W * H).fill(false) : undefined;
+  // the land past the treeline (landscape.ts): a river first, as the road's tiles need its bridges
+  const land = riviera ? undefined : layout.land;
+  const landSeed = seedOf(layout.id);
+  const river = land?.water === 'river' && layout.stage
+    ? planRiver(track.samples, W * TILE, H * TILE, layout.stage.start + 600, layout.stage.finish - 600, landSeed, HALF_WIDTH + RUNOFF + RIVER.half + 24, layout.jumps)
+    : undefined;
+  const riverAt = river ? lineIndex(river.pts) : undefined;
+  const water = land ? new Array<boolean>(W * H).fill(false) : undefined;
+  const bridge = river ? new Array<boolean>(W * H).fill(false) : undefined;
   const cells: CircuitCell[] = [];
   for (let ty = 0; ty < H; ty++) {
     for (let tx = 0; tx < W; tx++) {
@@ -311,6 +335,14 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
       const y = (ty + 0.5) * TILE;
       const { i, d } = nearest(x, y);
       const p = track.samples[i];
+      // (the river: water, but where the road crosses it, the bridge: its deck the road, a parapet each side of it)
+      const wet = riverAt ? riverAt(x, y, RIVER.half + 8).d < RIVER.half + 4 : false;
+      if (wet && d > HALF_WIDTH + 4) {
+        water![ty * W + tx] = true;
+        if (d <= HALF_WIDTH + runoff + 24) bridge![ty * W + tx] = true;
+        cells.push('wall');
+        continue;
+      }
       if (i < 0 || d > HALF_WIDTH + runoff) {
         cells.push('wall');
         continue;
@@ -353,14 +385,20 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
 
   // (each sample's height on the profile, worked out once: not again for every tile corner it's near)
   const rise = track.samples.map((_, i) => elevationAt(layout.elevation, i / n));
-  // heights at tile corners: blended from the centreline's elevation nearby
+  // heights at tile corners: blended from the centreline's elevation nearby (and past it, the land's: below)
   const heights: number[] = [];
+  const landmarks: NonNullable<Circuit['landmarks']> = [];
+  let beyond: Circuit['beyond'];
+  let waterShapes: Circuit['waters'];
+  /** each corner's px from the road's middle (land only: within 200 px exactly, further out by steps from there) */
+  const dist = land ? new Float32Array((W + 1) * (H + 1)).fill(Infinity) : undefined;
   for (let cy = 0; cy <= H && !riviera; cy++) {
     for (let cx = 0; cx <= W; cx++) {
       const x = cx * TILE;
       const y = cy * TILE;
       let sum = 0;
       let wsum = 0;
+      let closest = Infinity;
       for (const i of near(x, y, 200)) {
         const p = track.samples[i];
         const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
@@ -368,9 +406,244 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
         const w = 1 / (d2 + 400);
         sum += w * rise[i];
         wsum += w;
+        closest = Math.min(closest, d2);
       }
-      heights.push(wsum ? sum / wsum : 0);
+      heights.push(wsum ? sum / wsum : land ? NaN : 0);
+      if (dist) dist[cy * (W + 1) + cx] = Math.sqrt(closest);
     }
+  }
+  if (land && dist) {
+    const row = W + 1;
+    // (the rest of the corners' distances, by steps out from those: near enough to a straight line's)
+    const D = Math.SQRT2 * TILE;
+    for (let pass = 0; pass < 2; pass++) {
+      const forward = pass === 0;
+      for (let k = 0; k < row * (H + 1); k++) {
+        const c = forward ? k : row * (H + 1) - 1 - k;
+        const cx = c % row;
+        const cy = (c - cx) / row;
+        const s = forward ? -1 : 1;
+        const look = (dx: number, dy: number, step: number) => {
+          const a = cx + dx;
+          const b = cy + dy;
+          if (a < 0 || b < 0 || a > W || b > H) return;
+          const v = dist[b * row + a] + step;
+          if (v < dist[c]) dist[c] = v;
+        };
+        look(s, 0, TILE);
+        look(0, s, TILE);
+        look(s, s, D);
+        look(-s, s, D);
+      }
+    }
+    // the road's general level thereabouts: on a coarse grid, every sample's height weighed by how near it is
+    const C = LAND.coarse;
+    const gw = Math.ceil((W * TILE) / C) + 1;
+    const gh = Math.ceil((H * TILE) / C) + 1;
+    const level = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        let sum = 0;
+        let wsum = 0;
+        for (let k = 0; k < n; k += 4) {
+          const p = track.samples[k];
+          const w = Math.exp(-((p.x - i * C) ** 2 + (p.y - j * C) ** 2) / (2 * LAND.blend * LAND.blend)) + 1e-12;
+          sum += w * rise[k];
+          wsum += w;
+        }
+        level[j * gw + i] = sum / wsum;
+      }
+    }
+    const levelAt = (x: number, y: number) => {
+      const fx = Math.max(0, Math.min(gw - 1.001, x / C));
+      const fy = Math.max(0, Math.min(gh - 1.001, y / C));
+      const i = Math.floor(fx);
+      const j = Math.floor(fy);
+      const u = fx - i;
+      const v = fy - j;
+      return level[j * gw + i] * (1 - u) * (1 - v) + level[j * gw + i + 1] * u * (1 - v) + level[(j + 1) * gw + i] * (1 - u) * v + level[(j + 1) * gw + i + 1] * u * v;
+    };
+    // the landmarks' places, out in the land: a lake, a castle's hill; of the spots far enough from the road for one
+    // (and not at the map's very edge), the one the most road looks out on
+    const site = (pad: number, size: (d: number) => number | undefined) => {
+      let best: { x: number; y: number; d: number; r: number; seen: number } | undefined;
+      for (let cy = 0; cy <= H; cy += 4) {
+        for (let cx = 0; cx <= W; cx += 4) {
+          const x = cx * TILE;
+          const y = cy * TILE;
+          const d = dist[cy * row + cx];
+          const r = size(d);
+          if (r === undefined || x < pad || y < pad || x > W * TILE - pad || y > H * TILE - pad) continue;
+          let seen = 0;
+          const reach = (d + 420) ** 2;
+          for (let k = 0; k < n; k += 4) if ((track.samples[k].x - x) ** 2 + (track.samples[k].y - y) ** 2 < reach) seen++;
+          if (!best || seen > best.seen) best = { x, y, d, r, seen };
+        }
+      }
+      return best;
+    };
+    const lake = land.water === 'lake' ? site(LAKE.least, (d) => (d - LAKE.clear >= LAKE.least ? Math.min(LAKE.most, d - LAKE.clear) : undefined)) : undefined;
+    const castleOn = land.landmark === 'castle' ? site(260, (d) => (d > CASTLE.clear ? d : undefined)) : undefined;
+    /** the land's own height at (x, y): the hills about the road's level, and the castle's hill */
+    const hills = (x: number, y: number) => {
+      let h = levelAt(x, y) + hillsAt(land, x + ox, y + oy, landSeed);
+      if (castleOn) h += CASTLE.hill * (1 - smoothstep(0, CASTLE.spread, Math.hypot(x - castleOn.x, y - castleOn.y)));
+      return h;
+    };
+    const open = (cx: number, cy: number) => {
+      for (let b = Math.max(0, cy - 1); b <= Math.min(H - 1, cy); b++) for (let a = Math.max(0, cx - 1); a <= Math.min(W - 1, cx); a++) if (cells[b * W + a] !== 'wall') return true;
+      return false;
+    };
+    for (let cy = 0; cy <= H; cy++) {
+      for (let cx = 0; cx <= W; cx++) {
+        const c = cy * row + cx;
+        const d = dist[c];
+        const x = cx * TILE;
+        const y = cy * TILE;
+        const far = hills(x, y);
+        // (near the road, its own height; out from it, eased over to the land's)
+        const road = Number.isNaN(heights[c]) ? levelAt(x, y) : heights[c] + (levelAt(x, y) - heights[c]) * smoothstep(150, 200, d);
+        heights[c] = open(cx, cy) ? road : road + (far - road) * smoothstep(LAND.near, LAND.far, d);
+      }
+    }
+    const cornerAt = (x: number, y: number) => {
+      const fx = Math.max(0, Math.min(W - 1e-6, x / TILE));
+      const fy = Math.max(0, Math.min(H - 1e-6, y / TILE));
+      const i = Math.floor(fx);
+      const j = Math.floor(fy);
+      const u = fx - i;
+      const v = fy - j;
+      return heights[j * row + i] * (1 - u) * (1 - v) + heights[j * row + i + 1] * u * (1 - v) + heights[(j + 1) * row + i] * (1 - u) * v + heights[(j + 1) * row + i + 1] * u * v;
+    };
+    const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x <= W * TILE && y <= H * TILE;
+    /** the land past the map: as within it, far from the road, easing to level at the end */
+    const fade = (x: number, y: number) => {
+      const out = Math.max(-x, -y, x - W * TILE, y - H * TILE, 0);
+      return 1 - smoothstep(LAND.beyond - LAND.fade, LAND.beyond, out);
+    };
+    const minLevel = Math.min(...level);
+    // the water, cut into the land: each a level of its own, its banks easing up from it
+    /** (each carve: the height at (x, y) for one, or undefined where it's not near) */
+    const carves: ((x: number, y: number, h: number) => number | undefined)[] = [];
+    const waters: NonNullable<Circuit['waters']> = [];
+    /** and whether (x, y) is in its water */
+    const wets: ((x: number, y: number) => boolean)[] = [];
+    if (river && riverAt) {
+      // (the river's level: down from its higher end, never rising, and below the land all the way)
+      const along = river.pts.map((q) => (inMap(q.x, q.y) ? cornerAt(q.x, q.y) : hills(q.x, q.y)));
+      const up = along[0] >= along[along.length - 1];
+      const lvl = new Array<number>(along.length);
+      let low = Infinity;
+      for (let k = 0; k < along.length; k++) {
+        const j = up ? k : along.length - 1 - k;
+        low = Math.min(low, along[j]);
+        lvl[j] = low - RIVER.below;
+      }
+      carves.push((x, y, h) => {
+        const { d, k } = riverAt(x, y, RIVER.half + RIVER.bank);
+        if (k < 0 || d > RIVER.half + RIVER.bank) return undefined;
+        const l = lvl[k];
+        return d < RIVER.half ? Math.min(h, l - 3) : Math.min(h, l + 1 + (h - l - 1) * smoothstep(RIVER.half, RIVER.half + RIVER.bank, d));
+      });
+      wets.push((x, y) => riverAt(x, y, RIVER.half).d < RIVER.half);
+      waters.push({ kind: 'river', pts: river.pts });
+    }
+    if (lake) {
+      // (its level: below the land round it)
+      let low = Infinity;
+      for (let a = 0; a < 32; a++) {
+        const ang = (a / 32) * Math.PI * 2;
+        const rr = lakeRadius(lake.r, ang, landSeed) + LAKE.bank;
+        const qx = lake.x + Math.cos(ang) * rr;
+        const qy = lake.y + Math.sin(ang) * rr;
+        if (inMap(qx, qy)) low = Math.min(low, cornerAt(qx, qy));
+      }
+      const l = Math.min(low, cornerAt(lake.x, lake.y)) - LAKE.below;
+      const shore = (x: number, y: number) => lakeRadius(lake.r, Math.atan2(y - lake.y, x - lake.x), landSeed);
+      carves.push((x, y, h) => {
+        const d = Math.hypot(x - lake.x, y - lake.y);
+        const rr = shore(x, y);
+        if (d > rr + LAKE.bank) return undefined;
+        return d < rr ? l - 2 : l + (h - l) * smoothstep(rr, rr + LAKE.bank, d);
+      });
+      wets.push((x, y) => Math.hypot(x - lake.x, y - lake.y) < shore(x, y));
+      waters.push({ kind: 'lake', x: lake.x, y: lake.y, r: lake.r, seed: landSeed });
+    }
+    if (land.water === 'sea') {
+      // (the sea: south of a shore a way out from the road's southernmost stretches, below its lowest)
+      const coast = coastOf(track.samples);
+      const l = Math.min(...rise) - SEA.below;
+      const shore = (x: number) => shoreAt(coast, x) + SEA.out - RIVIERA.shore;
+      carves.push((x, y, h) => {
+        const past = y - shore(x);
+        if (past < -SEA.beach) return undefined;
+        return past > 0 ? l - 3 - Math.min(20, past * 0.04) : l + (h - l) * smoothstep(0, SEA.beach, -past);
+      });
+      wets.push((x, y) => y > shore(x));
+      waters.push({ kind: 'sea', shore });
+    }
+    const carve = (x: number, y: number, h: number) => {
+      for (const f of carves) {
+        const v = f(x, y, h);
+        if (v !== undefined) h = v;
+      }
+      return h;
+    };
+    const wet = (x: number, y: number) => wets.some((f) => f(x, y));
+    if (carves.length) {
+      for (let cy = 0; cy <= H; cy++) for (let cx = 0; cx <= W; cx++) if (!open(cx, cy)) heights[cy * row + cx] = carve(cx * TILE, cy * TILE, heights[cy * row + cx]);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (cells[j * W + i] === 'wall' && wet((i + 0.5) * TILE, (j + 0.5) * TILE)) water![j * W + i] = true;
+    }
+    // the landmarks: the castle on its hill; the mill on the river's bank by its first bridge, on the side away from the camera
+    if (castleOn) landmarks.push({ kind: 'castle', x: castleOn.x, y: castleOn.y, angle: 0 });
+    if (land.landmark === 'mill' && river?.bridges.length) {
+      const b = river.bridges[0];
+      const steps = [MILL.along, -MILL.along, MILL.along * 1.5, -MILL.along * 1.5, MILL.along * 0.7, -MILL.along * 0.7].map((v) => Math.round(v / RIVER.step));
+      found: for (const step of steps) {
+        const k = b + step;
+        if (k < 0 || k + 1 >= river.pts.length) continue;
+        const q = river.pts[k];
+        const r = river.pts[k + 1];
+        const a = Math.atan2(r.y - q.y, r.x - q.x);
+        // (either bank, the one away from the camera, north, first)
+        const north = Math.sin(a + Math.PI / 2) < 0 ? 1 : -1;
+        for (const side of [north, -north]) {
+          const mx = q.x + Math.cos(a + Math.PI / 2) * MILL.bank * side;
+          const my = q.y + Math.sin(a + Math.PI / 2) * MILL.bank * side;
+          if (mx < 160 || my < 160 || mx > W * TILE - 160 || my > H * TILE - 160) continue;
+          const c = Math.floor(my / TILE) * row + Math.floor(mx / TILE);
+          if (dist[c] < HALF_WIDTH + RUNOFF + 50 || wet(mx, my)) continue;
+          // (turned so its back, -z, faces the river)
+          landmarks.push({ kind: 'mill', x: mx, y: my, angle: a + (side < 0 ? Math.PI : 0) });
+          break found;
+        }
+      }
+    }
+    beyond = {
+      height: (x, y) => {
+        // (as within the map: near the road, eased from the road's own height over to the land's)
+        let sum = 0;
+        let wsum = 0;
+        let closest = Infinity;
+        for (const i of near(x, y, LAND.far)) {
+          const p = track.samples[i];
+          const d2 = (p.x - x) ** 2 + (p.y - y) ** 2;
+          closest = Math.min(closest, d2);
+          if (d2 > 200 * 200) continue;
+          const w = 1 / (d2 + 400);
+          sum += w * rise[i];
+          wsum += w;
+        }
+        const d = Math.sqrt(closest);
+        const lvl = levelAt(x, y);
+        const road = wsum ? sum / wsum + (lvl - sum / wsum) * smoothstep(150, 200, d) : lvl;
+        const far = lvl + (hills(x, y) - lvl) * fade(x, y);
+        return carve(x, y, road + (far - road) * smoothstep(LAND.near, LAND.far, d));
+      },
+      water: wet,
+      level: minLevel - land.relief,
+    };
+    if (waters.length) waterShapes = waters;
   }
   // the Riviera: the mountainside (riviera.ts), the road's own height on and beside the road, a ledge cut into the
   // slope where it runs across it (a rock face north of it, a drop south), rock over its tunnels; under the sea, flat
@@ -471,5 +744,27 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
     return { x: p.x + Math.cos(p.dir) * lane, y: p.y + Math.sin(p.dir) * lane, heading: p.dir };
   });
 
-  return { layout, width: W, height: H, cells, grid, track, slots, offset: { x: ox, y: oy }, ...(tunnel ? { tunnel, roof } : {}), ...(sea ? { sea } : {}) };
+  return {
+    layout, width: W, height: H, cells, grid, track, slots, offset: { x: ox, y: oy }, edges: [along, against],
+    ...(tunnel ? { tunnel, roof } : {}), ...(sea ? { sea } : {}),
+    ...(water ? { water } : {}), ...(bridge ? { bridge } : {}), ...(river ? { river } : {}), ...(landmarks.length ? { landmarks } : {}), ...(beyond ? { beyond } : {}), ...(waterShapes ? { waters: waterShapes } : {}),
+  };
+}
+
+/** The ground's height at (x, y) (px, the map's): within the map, its grid's; past its edge, the land going on (or the grid's edge, on a stage without). */
+export function heightAt(circuit: Circuit, x: number, y: number): number {
+  const W = circuit.width * TILE;
+  const H = circuit.height * TILE;
+  if (circuit.beyond && (x < 0 || y < 0 || x > W || y > H)) return circuit.beyond.height(x, y);
+  return groundAt(circuit.grid, x, y).h;
+}
+
+/** Whether (x, y) is in the land's water (a river, a lake, the sea), within the map or past its edge. */
+export function inWater(circuit: Circuit, x: number, y: number): boolean {
+  const W = circuit.width;
+  const H = circuit.height;
+  const i = Math.floor(x / TILE);
+  const j = Math.floor(y / TILE);
+  if (i >= 0 && j >= 0 && i < W && j < H) return !!circuit.water?.[j * W + i];
+  return !!circuit.beyond?.water(x, y);
 }
