@@ -6,7 +6,11 @@
 import { execFileSync } from 'node:child_process';
 
 /** Advisories let through for now: each with why, and when it was added. */
-const ALLOWED = {};
+const ALLOWED = {
+  // (2026-12-23) plist's binary parser, through @capacitor/cli (native-run, xcode): fixed only in plist 5, which is
+  // ESM-only, and the CLI still requires plist 3. A build tool only, run on our own files: never in the game.
+  'GHSA-rwwr-mcmf-whxp': 'plist 3 via @capacitor/cli; fixed only in ESM-only plist 5, until Capacitor moves to it',
+};
 const LEVELS = ['high', 'critical'];
 
 let out;

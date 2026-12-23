@@ -10,6 +10,8 @@ import { BODIES, slanted, type BodyKit, type CarModel } from './carBodies';
 export type { CarModel } from './carBodies';
 
 const lambert = (extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial(extra);
+/** Car paint: a soft sheen, so the sun catches the curves of the bodywork as the car turns. */
+const gloss = (extra: THREE.MeshPhongMaterialParameters = {}) => new THREE.MeshPhongMaterial({ specular: 0x2a2a2a, shininess: 30, ...extra });
 
 /** How the second colour runs over the top of the car, so a team reads by shape as well as colour. */
 export type LiveryPattern = 'plain' | 'stripe' | 'twin' | 'band' | 'chevron' | 'halves' | 'split' | 'nose';
@@ -119,34 +121,58 @@ function knobs(wr: number, ww: number): THREE.BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-/**
- * A tyre `wr` px in radius and `ww` wide, its axle along x, with its compound band round the outer edge (`side`: −1 or
- * 1) and its rim on the outer face: the band's vertices marked (attribute `mark`: 1), the rim's 2.
- */
-function tyreGeometry(wr: number, ww: number, side: number): THREE.BufferGeometry {
-  const tread = new THREE.CylinderGeometry(wr, wr, ww, 12).rotateZ(Math.PI / 2);
-  const band = new THREE.CylinderGeometry(wr + 0.12, wr + 0.12, 0.8, 12, 1, true).rotateZ(Math.PI / 2).translate(side * (ww / 2 - 0.4), 0, 0);
-  const rim = new THREE.CylinderGeometry(wr * 0.6, wr * 0.6, 0.2, 10).rotateZ(Math.PI / 2).translate(side * (ww / 2 + 0.05), 0, 0);
-  for (const [g, mark] of [[tread, 0], [band, 1], [rim, 2]] as const) {
-    g.setAttribute('mark', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(mark), 1));
-  }
-  return mergeGeometries([tread, band, rim])!;
+/** Round a tyre: enough sides that it reads as round close up in the garage, few enough for a phone. */
+const TYRE_SIDES = 24;
+
+/** `g` with every vertex marked `mark` (attribute `mark`: 0 rubber, 2 the rim's colour), for tyreMaterial. */
+function marked(g: THREE.BufferGeometry, mark: number): THREE.BufferGeometry {
+  g.setAttribute('mark', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(mark), 1));
+  return g;
 }
 
-/** The tyre's material: dark rubber (lit), its band in `mark`'s colour and its rim in `rim`'s instead (unlit: a lamp's glow doesn't dim them). */
-function tyreMaterial(mark: THREE.Color, rim: THREE.Color): THREE.MeshLambertMaterial {
-  const m = lambert({ color: 0x151515 });
+/**
+ * A wheel `wr` px in radius and `ww` wide, its axle along x, its outer face to `side` (−1 or 1): a tyre with rounded
+ * shoulders, and on its outer face the rim, five round holes in it and a centre nut (the rim's vertices marked 2, the
+ * rest rubber). The rim (its nut too) stands no prouder of the tyre than it did, so it shows past a body flush with the tyres and stays inside the arches.
+ */
+function tyreGeometry(wr: number, ww: number, side: number): THREE.BufferGeometry {
+  const h = ww / 2;
+  const shoulder = Math.min(0.5, wr * 0.22, h * 0.45);
+  const rimR = wr * 0.62;
+  // (built with its outer face to +x, then turned round for the left side: a turn keeps its faces outward, a mirror wouldn't)
+  const profile = [
+    [rimR, -h], [wr - shoulder, -h], [wr - shoulder * 0.3, -h + shoulder * 0.3], [wr, -h + shoulder],
+    [wr, h - shoulder], [wr - shoulder * 0.3, h - shoulder * 0.3], [wr - shoulder, h], [rimR, h],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  // (the lathe's axis is y: turned so y runs along x, the tyre's outer face at +x)
+  const tyre = new THREE.LatheGeometry(profile, TYRE_SIDES).rotateZ(-Math.PI / 2);
+  const inner = new THREE.CircleGeometry(rimR, TYRE_SIDES).rotateY(-Math.PI / 2).translate(-h, 0, 0);
+  // the rim: a disc filling the tyre's middle, its face just proud of the tyre, five holes in it and the nut
+  const rim = new THREE.CylinderGeometry(rimR, rimR, 0.3, TYRE_SIDES).rotateZ(Math.PI / 2).translate(h - 0.1, 0, 0);
+  const parts = [marked(tyre, 0), marked(inner, 0), marked(rim, 2)];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const hole = new THREE.CircleGeometry(rimR * 0.2, 8).rotateY(Math.PI / 2);
+    parts.push(marked(hole.translate(h + 0.07, Math.sin(a) * rimR * 0.56, Math.cos(a) * rimR * 0.56), 0));
+  }
+  parts.push(marked(new THREE.CylinderGeometry(rimR * 0.18, rimR * 0.22, 0.25, 10).rotateZ(Math.PI / 2).translate(h + 0.02, 0, 0), 0));
+  const g = mergeGeometries(parts)!;
+  return side < 0 ? g.rotateY(Math.PI) : g;
+}
+
+/** The tyre's material: dark rubber (lit), its rim in `rim`'s colour (unlit: a lamp's glow or shade doesn't dim it, so it reads from afar). */
+function tyreMaterial(rim: THREE.Color): THREE.MeshLambertMaterial {
+  const m = lambert({ color: 0x1a1a1c });
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uMark = { value: mark };
     shader.uniforms.uRim = { value: rim };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float mark; varying float vMark;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMark = mark;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uMark; uniform vec3 uRim; varying float vMark;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = vMark > 1.5 ? uRim : mix(outgoingLight, uMark, vMark);\n#include <opaque_fragment>');
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim; varying float vMark;')
+      .replace('#include <opaque_fragment>', 'if (vMark > 1.5) outgoingLight = uRim;\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'tyre-mark';
+  m.customProgramCacheKey = () => 'tyre-rim';
   return m;
 }
 
@@ -157,9 +183,7 @@ export const CAR_LOOKS: Record<CarClassId, CarLook> = {
 export interface CarMesh extends THREE.Group {
   userData: {
     /** materials whose colour darkens as the car burns */
-    paint: THREE.MeshLambertMaterial[];
-    /** the coloured band round each tyre's outer edge, marking its compound: set its colour */
-    tyreMark: { color: THREE.Color };
+    paint: THREE.MeshPhongMaterial[];
     /** the brake lights over the tail lights: off (hidden) until the car slows */
     brakeLights: THREE.Group;
     /** the flame out of the exhaust: hidden until it pops (lifting off at speed), scaled to flicker */
@@ -180,9 +204,9 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const look: CarLook = { ...CAR_LOOKS[id], ...(typeof livery === 'string' ? { body: livery } : livery) };
   const { width: W, length: L } = carClass(id);
   const car = new THREE.Group() as CarMesh;
-  const paint: THREE.MeshLambertMaterial[] = [];
+  const paint: THREE.MeshPhongMaterial[] = [];
   const mat = (color: THREE.ColorRepresentation) => {
-    const m = lambert({ color });
+    const m = gloss({ color });
     paint.push(m);
     return m;
   };
@@ -213,13 +237,14 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const carbon = lambert({ color: 0x1b1b26 });
   // textured paint (white, so the texture shows as drawn; it still chars when the car burns)
   const painted = (tex: THREE.Texture) => {
-    const m = lambert({ map: tex, color: 0xffffff });
+    const m = gloss({ map: tex, color: 0xffffff });
     paint.push(m);
     return m;
   };
-  const glass = lambert({ color: 0x26303c });
+  // (the glass glossier still: the sky's light glints off it)
+  const glass = new THREE.MeshPhongMaterial({ color: 0x232c38, specular: 0x4a5462, shininess: 60 });
   const lamp = new THREE.MeshBasicMaterial({ color: 0xfff2c0, toneMapped: false });
-  const chrome = lambert({ color: 0xc4c8ce });
+  const chrome = new THREE.MeshPhongMaterial({ color: 0xb8bcc2, specular: 0xffffff, shininess: 60 });
   const patterned = look.pattern && look.pattern !== 'plain';
   // the roof scoop: the driver's own colour on it (yours gold, shining), and the light bar marking a team's second car
   const scoop =
@@ -258,10 +283,8 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
     .map(([z, wr, ww, half]) => (offRoad ? [z, wr + OFF_ROAD.radius, ww + OFF_ROAD.width, half - OFF_ROAD.width / 2] : [z, wr, ww, half]));
   // (the tread blocks caked in earth, so the knobbly tread shows against the tyre)
   const tread = offRoad ? lambert({ color: 0x6a5038 }) : undefined;
-  // a tyre, its compound band and its rim are one mesh in one draw call: the band's and rim's vertices are marked, and
-  // drawn in their colours, unlit, so they still read from afar and in shade
-  const tyreMark = { color: new THREE.Color(0xffd21f) };
-  const wheelMat = tyreMaterial(tyreMark.color, new THREE.Color(spec.wheel.rim));
+  // a tyre and its rim are one mesh in one draw call: the rim's vertices are marked, and drawn in its colour
+  const wheelMat = tyreMaterial(new THREE.Color(spec.wheel.rim));
   const wheels: THREE.Group[] = [];
   for (const [z, wr, ww, half] of axles) {
     for (const x of [-half, half]) {
@@ -272,6 +295,12 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
       if (tread) hub.add(new THREE.Mesh(knobs(wr, ww), tread));
       wheels.push(hub);
     }
+  }
+  // the mud flaps: one hung behind each wheel, as wide as its tyre, from under the sill to just off the ground
+  if (spec.flaps) {
+    axles.forEach(([z, wr, ww, half], i) => {
+      for (const x of [-half, half]) box(ww * 0.9, 1.9, 0.25, 1.5, z + wr + 0.7, kit.all(spec.flaps![i]), car, x);
+    });
   }
 
   // the tail lights: a lamp at each corner of the tail, dark red glass; over each, its brake light, bright red
@@ -311,6 +340,6 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
     on.add(m);
   }
 
-  car.userData = { paint, tyreMark, brakeLights, flame, parts: { nose, wheels } };
+  car.userData = { paint, brakeLights, flame, parts: { nose, wheels } };
   return car;
 }
