@@ -10,6 +10,7 @@
 // stage from the same seed, every time.
 
 import { seededRandom } from '../engine/rng';
+import type { Land } from './landscape';
 import type { CircuitLayout } from './layouts';
 import type { Pt } from './racing';
 import { coastOf, slopeAt } from './riviera';
@@ -37,6 +38,8 @@ export interface StageSpec {
   tunnels?: number;
   /** the road's pieces: the Riviera's tight ones, or its tightest (hairpin after hairpin); the usual mix if not said */
   pieces?: 'tight' | 'hairpins';
+  /** the land past the treeline: its hills, and the landmark the stage is named for (landscape.ts) */
+  land?: Land;
   /** px from the map's north edge to its south, if less than the whole of it: a road kept to a band along the shore */
   band?: number;
 }
@@ -315,6 +318,7 @@ export function buildStage(spec: StageSpec): CircuitLayout {
     elevation: riviera ? climb : hills(rng, length, spec.hills ?? 60),
     stage: { start: ROAD.start, finish },
     ...(jumps.length ? { jumps } : {}),
+    ...(spec.land && !riviera ? { land: spec.land } : {}),
     ...(surface !== 'tarmac' ? { dirt: true } : {}),
     ...(surface === 'snow' ? { snow: true, mountain: true } : {}),
     ...(surface === 'sand' ? { desert: true } : {}),
@@ -327,25 +331,25 @@ export const SHAKEDOWN = 'ss-shakedown';
 
 /** The rallies' stages, and the shakedown. */
 export const STAGE_SPECS: StageSpec[] = [
-  { id: SHAKEDOWN, name: 'Shakedown', about: 'gravel · a short road to try the car on', seed: 7, surface: 'gravel', length: 6000, jumps: 1, hills: 50 },
+  { id: SHAKEDOWN, name: 'Shakedown', about: 'gravel · a short road to try the car on', seed: 7, surface: 'gravel', length: 6000, jumps: 1, hills: 50, land: { relief: 45, wave: 900 } },
   // gravel, through the forests
-  { id: 'ss-pine-ridge', name: 'Pine Ridge', about: 'gravel · fast through the pines', seed: 11, surface: 'gravel', length: 17000, jumps: 2, hills: 70 },
-  { id: 'ss-old-mill', name: 'Old Mill', about: 'gravel · twisty, down to the river', seed: 23, surface: 'gravel', length: 19000, jumps: 1, hills: 90 },
-  { id: 'ss-fox-hollow', name: 'Fox Hollow', about: 'gravel · tight and technical', seed: 37, surface: 'gravel', length: 16000, jumps: 1, hills: 60 },
-  { id: 'ss-high-moor', name: 'High Moor', about: 'gravel · over the moor, crests and jumps', seed: 41, surface: 'gravel', length: 20000, jumps: 3, hills: 110, scenery: 'mountain' },
+  { id: 'ss-pine-ridge', name: 'Pine Ridge', about: 'gravel · fast through the pines', seed: 11, surface: 'gravel', length: 17000, jumps: 2, hills: 70, land: { relief: 80, wave: 1000 } },
+  { id: 'ss-old-mill', name: 'Old Mill', about: 'gravel · twisty, down to the river', seed: 23, surface: 'gravel', length: 19000, jumps: 1, hills: 90, land: { relief: 60, wave: 900, water: 'river', landmark: 'mill' } },
+  { id: 'ss-fox-hollow', name: 'Fox Hollow', about: 'gravel · tight and technical', seed: 37, surface: 'gravel', length: 16000, jumps: 1, hills: 60, land: { relief: 50, wave: 600 } },
+  { id: 'ss-high-moor', name: 'High Moor', about: 'gravel · over the moor, crests and jumps', seed: 41, surface: 'gravel', length: 20000, jumps: 3, hills: 110, scenery: 'mountain', land: { relief: 90, wave: 1300, ground: 'heather' } },
   // snow, in the mountains
-  { id: 'ss-glacier-road', name: 'Glacier Road', about: 'snow · up to the glacier', seed: 53, surface: 'snow', length: 17000, jumps: 1, hills: 200 },
-  { id: 'ss-frozen-pass', name: 'Frozen Pass', about: 'snow · over the pass and down', seed: 67, surface: 'snow', length: 19000, jumps: 1, hills: 220 },
-  { id: 'ss-ice-lake', name: 'Ice Lake', about: 'snow · along the frozen lake', seed: 71, surface: 'snow', length: 16000, jumps: 0, hills: 160 },
+  { id: 'ss-glacier-road', name: 'Glacier Road', about: 'snow · up to the glacier', seed: 53, surface: 'snow', length: 17000, jumps: 1, hills: 200, land: { relief: 260, wave: 1500, shape: 'peaks', ground: 'glacier' } },
+  { id: 'ss-frozen-pass', name: 'Frozen Pass', about: 'snow · over the pass and down', seed: 67, surface: 'snow', length: 19000, jumps: 1, hills: 220, land: { relief: 300, wave: 1300, shape: 'peaks' } },
+  { id: 'ss-ice-lake', name: 'Ice Lake', about: 'snow · along the frozen lake', seed: 71, surface: 'snow', length: 16000, jumps: 0, hills: 160, land: { relief: 180, wave: 1500, shape: 'peaks', water: 'lake', frozen: true } },
   // sand, in the desert
-  { id: 'ss-dune-run', name: 'Dune Run', about: 'sand · flat out through the dunes', seed: 83, surface: 'sand', length: 18000, jumps: 3, hills: 80 },
-  { id: 'ss-red-canyon', name: 'Red Canyon', about: 'sand · winding through the canyon', seed: 97, surface: 'sand', length: 17000, jumps: 1, hills: 120 },
-  { id: 'ss-salt-flats', name: 'Salt Flats', about: 'sand · the fastest stage of all', seed: 103, surface: 'sand', length: 20000, jumps: 2, hills: 30 },
+  { id: 'ss-dune-run', name: 'Dune Run', about: 'sand · flat out through the dunes', seed: 83, surface: 'sand', length: 18000, jumps: 3, hills: 80, land: { relief: 55, wave: 430, shape: 'dunes' } },
+  { id: 'ss-red-canyon', name: 'Red Canyon', about: 'sand · winding through the canyon', seed: 97, surface: 'sand', length: 17000, jumps: 1, hills: 120, land: { relief: 210, wave: 900, shape: 'mesas' } },
+  { id: 'ss-salt-flats', name: 'Salt Flats', about: 'sand · the fastest stage of all', seed: 103, surface: 'sand', length: 20000, jumps: 2, hills: 30, land: { relief: 8, wave: 1200, ground: 'salt' } },
   // tarmac, on mountain roads
-  { id: 'ss-mountain-col', name: 'Mountain Col', about: 'tarmac · hairpins up to the col', seed: 113, surface: 'tarmac', length: 18000, hills: 160, scenery: 'mountain' },
-  { id: 'ss-vineyards', name: 'Vineyards', about: 'tarmac · between the vineyards', seed: 127, surface: 'tarmac', length: 17000, hills: 70 },
-  { id: 'ss-coast-road', name: 'Coast Road', about: 'tarmac · fast along the coast', seed: 131, surface: 'tarmac', length: 19000, hills: 90, scenery: 'mountain' },
-  { id: 'ss-castle-hill', name: 'Castle Hill', about: 'tarmac · up and down the castle hill', seed: 139, surface: 'tarmac', length: 16000, hills: 120 },
+  { id: 'ss-mountain-col', name: 'Mountain Col', about: 'tarmac · hairpins up to the col', seed: 113, surface: 'tarmac', length: 18000, hills: 160, scenery: 'mountain', land: { relief: 240, wave: 1400, shape: 'peaks' } },
+  { id: 'ss-vineyards', name: 'Vineyards', about: 'tarmac · between the vineyards', seed: 127, surface: 'tarmac', length: 17000, hills: 70, land: { relief: 45, wave: 1100, ground: 'vines' } },
+  { id: 'ss-coast-road', name: 'Coast Road', about: 'tarmac · fast along the coast', seed: 131, surface: 'tarmac', length: 19000, hills: 90, scenery: 'mountain', land: { relief: 70, wave: 1000, water: 'sea' } },
+  { id: 'ss-castle-hill', name: 'Castle Hill', about: 'tarmac · up and down the castle hill', seed: 139, surface: 'tarmac', length: 16000, hills: 120, land: { relief: 60, wave: 1000, landmark: 'castle' } },
   // tarmac, on the Riviera: tight roads cut into the cliffs above the sea, and through the rock
   { id: 'ss-les-lacets', name: 'Les Lacets', about: 'tarmac · hairpin after hairpin up the cliffs', seed: 48, surface: 'tarmac', length: 15000, scenery: 'riviera', pieces: 'hairpins', tunnels: 2 },
   { id: 'ss-col-du-mistral', name: 'Col du Mistral', about: 'tarmac · through the rock and over the col', seed: 97, surface: 'tarmac', length: 18000, scenery: 'riviera', pieces: 'tight', tunnels: 4 },

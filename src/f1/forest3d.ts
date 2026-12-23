@@ -18,11 +18,16 @@
 // In the desert (layout.desert), palms instead: in groves here and there round
 // the road and out over the sand, a curved trunk and a crown of drooping
 // fronds, by the same rules (clear of the road, and never so tall they hide it).
+//
+// Never in the land's water (landscape.ts: a river, a lake, the sea); none on a
+// salt pan but along the road; in a vineyard, the vines are painted in rows on
+// the ground and only cypresses and olives stand among them; on a moor, the
+// trees few. Where the road crosses a river, its bridge's parapets for edges.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundAt } from '../engine/sim';
-import { HALF_WIDTH, ROADSIDE, RUNOFF, TILE as T, edgeTiles, type Circuit } from './circuit';
+import { HALF_WIDTH, ROADSIDE, RUNOFF, TILE as T, edgeTiles, heightAt, inWater, type Circuit } from './circuit';
 import { HD2D_VIEW } from '../engine/look';
 import { slopeAt } from './riviera';
 
@@ -212,13 +217,15 @@ function growth(circuit: Circuit, clear?: number, apart = 0, seen = SEEN) {
     (cols.get(k) ?? cols.set(k, []).get(k)!).push({ x: p.x, y: p.y, h: groundAt(grid, p.x, p.y).h });
   }
   return (x: number, y: number, want: number, crown: number): number => {
-    if (depth(x, y) < deep) return 0;
+    if (depth(x, y) < deep || inWater(circuit, x, y)) return 0;
+    // (a clearing round each landmark)
+    for (const l of circuit.landmarks ?? []) if (Math.hypot(l.x - x, l.y - y) < (l.kind === 'castle' ? 110 : 42)) return 0;
     if (apart) {
       for (let k = Math.floor((x - apart) / COL); k <= Math.floor((x + apart) / COL); k++) {
         for (const p of cols.get(k) ?? []) if (Math.hypot(p.x - x, p.y - y) < apart) return 0;
       }
     }
-    const foot = groundAt(grid, x, y).h;
+    const foot = heightAt(circuit, x, y);
     const room = (h: number) => {
       const cr = h * crown;
       let most = Infinity;
@@ -281,7 +288,9 @@ export function roadsideOf(circuit: Circuit): Tree[] {
       if (h < FOREST.shortest) return rock();
       out.push({ x, y, h, kind, color: palette[Math.floor(tone * palette.length)], ...(kind === 'spruce' && snow ? { snowy: true } : {}) });
     };
-    if (layout.riviera) {
+    if (circuit.bridge?.[j * circuit.width + i] || inWater(circuit, x, y)) {
+      // (a bridge's: its parapets are its own, landmarks3d.ts; in the water itself, nothing)
+    } else if (layout.riviera) {
       // on the Riviera: a parapet's stone, but under the rock: a tunnel's walls, and the face north of the road
       const [a, b] = [Math.floor(x / T), Math.floor(y / T)];
       const { heights, width: W } = grid;
@@ -314,6 +323,7 @@ export function treesOf(circuit: Circuit): Tree[] {
   if (circuit.layout.riviera) return rivieraOf(circuit);
   if (circuit.layout.mountain) return mountainOf(circuit);
   if (!circuit.layout.forest) return [];
+  if (circuit.layout.land?.ground === 'vines') return vineyardOf(circuit);
   const W = circuit.width * T;
   const H = circuit.height * T;
   const grow = growth(circuit, FOREST.clear);
@@ -336,6 +346,38 @@ export function treesOf(circuit: Circuit): Tree[] {
   return out;
 }
 
+/** Among the vines: cypresses lining the lanes between the plots, and an olive here and there. */
+function vineyardOf(circuit: Circuit): Tree[] {
+  const W = circuit.width * T;
+  const H = circuit.height * T;
+  const grow = growth(circuit, FOREST.clear);
+  const r = rng(31);
+  const out: Tree[] = [];
+  const S = VINES.plot;
+  for (let gy = -FOREST.beyond; gy < H + FOREST.beyond; gy += S) {
+    for (let gx = -FOREST.beyond; gx < W + FOREST.beyond; gx += S) {
+      // (a row of cypresses down one side of the plot, now and then; an olive or two in it)
+      if (r() < VINES.lanes) {
+        for (let k = 0; k < S; k += VINES.cypress) {
+          const h = grow(gx + 2, gy + k, RIVIERA_TREES.cypress * (0.7 + 0.3 * r()), RIVIERA_TREES.spire);
+          if (h >= FOREST.shortest) out.push({ x: gx + 2, y: gy + k, h, kind: 'cypress', color: CYPRESS[Math.floor(r() * CYPRESS.length)] });
+        }
+      }
+      for (let k = 0; k < 2; k++) {
+        if (r() > VINES.olives) continue;
+        const x = gx + r() * S;
+        const y = gy + r() * S;
+        const h = grow(x, y, RIVIERA_TREES.pine * (0.7 + 0.3 * r()), FOREST.crown);
+        if (h >= FOREST.shortest) out.push({ x, y, h, kind: 'broadleaf', color: OLIVE[Math.floor(r() * OLIVE.length)] });
+      }
+    }
+  }
+  return out;
+}
+
+/** A vineyard's: px square of a plot, the share of plots with cypresses down a side (px apart), and the chance of an olive in one. */
+export const VINES = { plot: 260, lanes: 0.35, cypress: 22, olives: 0.35 };
+
 function mountainOf(circuit: Circuit): Tree[] {
   const W = circuit.width * T;
   const H = circuit.height * T;
@@ -348,10 +390,10 @@ function mountainOf(circuit: Circuit): Tree[] {
     for (let gx = -M.beyond; gx < W + M.beyond; gx += M.spacing) {
       const x = gx + (r() - 0.5) * M.spacing * 0.8;
       const y = gy + (r() - 0.5) * M.spacing * 0.8;
-      const keep = r() < M.trees;
+      const keep = r() < M.trees * (circuit.layout.land?.ground === 'heather' ? 0.3 : 1);
       const want = FOREST.tallest * (0.55 + 0.45 * r());
       const pick = r();
-      if (!keep || groundAt(circuit.grid, x, y).h > M.treeLine) continue;
+      if (!keep || heightAt(circuit, x, y) > treeLineOf(circuit)) continue;
       const h = grow(x, y, want, FOREST.crown);
       const greens = snow ? SNOWY_SPRUCE : SPRUCE;
       if (h >= FOREST.shortest) out.push({ x, y, h, kind: 'spruce', color: greens[Math.floor(pick * greens.length)], ...(snow ? { snowy: true } : {}) });
@@ -368,11 +410,20 @@ function mountainOf(circuit: Circuit): Tree[] {
       // (a boulder's as wide as it's high: its "crown" all of it)
       const h = grow(x, y, want, 0.5);
       if (h < M.rockSize[0] * 0.8) continue;
-      const palette = snow || groundAt(circuit.grid, x, y).h > M.snowLine ? SNOWY_ROCK : ROCK;
+      const palette = snow || heightAt(circuit, x, y) > M.snowLine ? SNOWY_ROCK : ROCK;
       out.push({ x, y, h, kind: 'rock', color: palette[Math.floor(pick * palette.length)] });
     }
   }
   return out;
+}
+
+/** px up past which no tree grows: the mountains' tree line, above the road's own level where the land rises round it. */
+export function treeLineOf(circuit: Circuit): number {
+  const land = circuit.layout.land;
+  if (!land) return MOUNTAIN.treeLine;
+  // (on a road high up a mountain, the trees go on up the slopes from it a way: the line's over its middle height)
+  const rise = circuit.layout.elevation.map(([, h]) => h).sort((a, b) => a - b);
+  return Math.max(MOUNTAIN.treeLine, rise[Math.floor(rise.length / 2)] + land.relief * 0.25);
 }
 
 /** The Riviera's: cypresses, umbrella pines and olives over the maquis, palms along the shore, and villas by the road; none on the cliffs or in the sea. */
@@ -465,7 +516,7 @@ function palmsOf(circuit: Circuit): Tree[] {
   for (let i = 0; i < samples.length; i += step) {
     const p = samples[i];
     for (const side of [-1, 1]) {
-      if (r() > PALMS.lining) continue;
+      if (r() > PALMS.lining * (circuit.layout.land?.ground === 'salt' ? 0.25 : 1)) continue;
       const clump = 1 + Math.floor(r() * 3);
       const out0 = reach + PALMS.liningOut[0] + r() * PALMS.liningOut[1];
       for (let k = 0; k < clump; k++) {
@@ -475,7 +526,8 @@ function palmsOf(circuit: Circuit): Tree[] {
       }
     }
   }
-  // and the groves
+  // and the groves (none out on a salt pan)
+  if (circuit.layout.land?.ground === 'salt') return out;
   const S = PALMS.every;
   for (let gy = -PALMS.beyond; gy < H + PALMS.beyond; gy += S) {
     for (let gx = -PALMS.beyond; gx < W + PALMS.beyond; gx += S) {
@@ -582,7 +634,7 @@ export function buildForest(scene: THREE.Scene, circuit: Circuit): Tree[] {
     let snowed = 0;
     const n = { spruce: 0, broadleaf: 0, palm: 0, rock: 0, blossom: 0, cypress: 0, block: 0, villa: 0, trunk: 0 };
     list.forEach((t) => {
-      const foot = groundAt(circuit.grid, t.x, t.y).h;
+      const foot = heightAt(circuit, t.x, t.y);
       // (each turned its own way, a little wider or narrower)
       q.setFromAxisAngle(up, (t.x * 7.3 + t.y * 3.1) % (Math.PI * 2));
       const wide = 0.9 + ((t.x * 13.7 + t.y * 5.3) % 1) * 0.25;
