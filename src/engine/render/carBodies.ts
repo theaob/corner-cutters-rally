@@ -410,7 +410,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     }
     for (const x of [-3.5, 3.5]) onNose(drum(0.28, 0.4, 'z', x, 2.2, tipAt(h, -1, Math.abs(x), 2.2) + 0.05, 12), [amber]);
     if (k.floodlights) for (const x of [-2.65, 2.65]) {
-      const z = tipAt(h, -1, 2.1, 2.2) - 0.75;
+      const z = tipAt(h, -1, 2.1, 2.2) - 0.35;
       onNose(new THREE.CylinderGeometry(0.72, 0.42, 0.9, 20).rotateX(-Math.PI / 2).translate(x, 2.15, z), [k.chrome]);
       onNose(drum(0.62, 0.1, 'z', x, 2.15, z - 0.48, 20), [k.lamp]);
     }
