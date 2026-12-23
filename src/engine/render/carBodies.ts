@@ -7,7 +7,7 @@
 // where its wheels and tail lights go. BoxGeometry faces: +x, −x, +y, −y, +z (back), −z (front).
 
 import * as THREE from 'three';
-import { curve, loft, patch, type Loft } from './loft';
+import { cabinRoof, cabinWalls, curve, flank, hull, joined, lips, onDeck, onSide, pane, roundBar, wells, type Cabin, type Hull } from './coachwork';
 
 export type CarModel = 'mini' | 'fulvia' | 'alpine' | 'brisk' | 'stiletto' | 'volta' | 'raia' | 'saetta' | 'quadra' | 'kestrel' | 'merlin' | 'vortice' | 'corsaro' | 'typhoon' | 'falco' | 'leone' | 'zefiro' | 'apex';
 
@@ -61,8 +61,8 @@ export interface Slant {
 export interface BodySpec {
   /** each axle's z */
   axles: [number, number];
-  /** px: radius, tyre width, the hub's distance out from the middle; the rim's colour */
-  wheel: { radius: number; width: number; half: number; rim: string };
+  /** px: radius, tyre width, the hub's distance out from the middle; the rim's colour, and its spokes (five round holes when unset) */
+  wheel: { radius: number; width: number; half: number; rim: string; spokes?: number };
   /** the tail lights: their z, y, distance out, width and height */
   tail: { z: number; y: number; x: number; w: number; h: number };
   /** where the exhaust comes out (its flames pop from there): low at the tail, off to one side when unset */
@@ -112,124 +112,121 @@ export function drum(r: number, len: number, axis: 'x' | 'y' | 'z', x: number, y
 
 export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
   /**
-   * BANTAM S, after the Mini Cooper S that won the Monte Carlo Rally in the sixties: tiny, the wheels right out at the
-   * corners under black arch extensions, a rounded two-box body with its seams on the outside, an upright glasshouse
-   * under a white roof, round headlamps either side of a chrome grille with two spotlights before it, chrome bumpers,
-   * a white roundel on each door and a swivelling spotlight on the roof. Its own paint: red, the roof white.
-   *
-   * Lofted (loft.ts): the body, the glasshouse and the roof are each one smooth surface, round in plan as in profile.
+   * BANTAM S, after the little saloon that won the Monte Carlo Rally in the sixties: a wheel at each corner, hardly any
+   * tail, a long tall glasshouse under a white roof with a gutter round it, a short bonnet falling to a wide chrome
+   * grille between two round lamps, slim bent bumpers, black arch extensions, a white roundel on each door and a
+   * swivelling spotlight on the roof. Built from curved panels (coachwork.ts), to the real car's proportions.
    */
   mini(k) {
-    const half = 5.4;
-    const front = -11.5;
-    const back = 11.5;
-    const axles = [-7.65, 7.65];
-    const hubY = 2.1;
-    const archR = 2.75;
+    const front = -11.6;
+    const back = 11.4;
+    const axles: [number, number] = [-7.9, 7.8];
     const black = k.paint(0x16171b);
     const white = k.paint(0xf3f1ea);
-    // the wheel openings: the body's underside climbs round each wheel
-    const arch = (z: number) => {
-      let y = 1.45;
-      for (const a of axles) {
-        const d = Math.abs(z - a);
-        if (d < archR) y = Math.max(y, hubY + Math.sqrt(archR * archR - d * d) * 0.92);
-      }
-      return y;
+    const seam = k.paint(0x5c0d17);
+    const amber = k.paint(0xe88a1a);
+    const h: Hull = {
+      front, back, axles, hub: 2.1, arch: 2.65,
+      half: curve([[front, 5.2], [-8, 5.4], [7, 5.4], [back, 5.0]]),
+      round: { front: 1.5, back: 1.8, square: 3 },
+      top: curve([[front, 4.7], [front + 0.35, 5.2], [front + 1.2, 5.65], [-9, 5.95], [-5, 6.3], [8.6, 6.4], [9.8, 6.15], [10.7, 5.5], [11.2, 4.7], [back, 4]]),
+      sill: curve([[front, 2.1], [front + 0.8, 1.6], [-6, 1.45], [6, 1.45], [back - 1, 1.75], [back, 2.4]]),
+      shoulder: 1.05,
+      crown: 0.28,
+      waist: { y: 4, under: 0.45, over: 0.22 },
     };
-    // the body: a soft box from the sills to the waist, its corners rounded in plan, the bonnet falling to the grille
-    const body: Loft = {
-      from: front,
-      to: back,
-      half: curve([[front, 4.5], [front + 0.5, 5.05], [front + 1.6, 5.35], [-6, half], [8, half], [back - 1.3, 5.3], [back - 0.4, 5.0], [back, 4.6]]),
-      bottom: arch,
-      top: curve([[front, 4.9], [front + 0.45, 5.75], [front + 1.8, 6.15], [-5.3, 6.6], [6.8, 6.75], [back - 1.2, 6.45], [back - 0.3, 5.9], [back, 5.2]]),
-      round: 6,
-      under: 0.05,
-      tumble: 0.03,
-      steps: 110,
-      ring: 32,
-      ends: 0.3,
+    k.add(hull(h), [k.body]);
+    k.add(wells(h, 3.2), [black]);
+    k.add(lips(h, 0.6, 0.62), [black]);
+
+    // the glasshouse: tall and long, leaning in all round; its pillars red, the roof white over a gutter
+    const c: Cabin = {
+      base: { y: 5.7, front: -5.2, back: 9.9, half: 4.95 },
+      head: { y: 9.45, front: -3.05, back: 8.35, half: 4.35 },
+      corner: 0.95, roof: 1, edge: 1.5,
     };
-    k.add(loft(body), [k.body]);
-    // a dark well inside each wheel opening, between the tyres
-    for (const z of axles) k.box(half * 2 - 3, hubY + archR - 1.5, archR * 1.7, (hubY + archR + 1.5) / 2, z, k.all(black));
-    // the seams on the outside: down each side at the screen's foot, and along the top of each front wing
-    for (const side of [-1, 1]) {
-      k.add(patch(body, (u, v) => [-5.35 + v * 0.3, side > 0 ? -0.75 + u * 1.75 : Math.PI + 0.75 - u * 1.75], 8, 1, 0.08), [k.body]);
-    }
-    // the glasshouse: upright, the screen a little raked, the side glass leaning in to the roof
-    const cabin: Loft = {
-      from: -5.6,
-      to: 7.7,
-      half: curve([[-5.6, 5.0], [7.7, 5.0]]),
-      bottom: () => 6.45,
-      top: curve([[-5.6, 6.6], [-4.3, 9.9], [-3.6, 10.05], [6.4, 10.05], [7.2, 9.6], [7.7, 6.6]]),
-      round: 7,
-      tumble: 0.13,
-      steps: 40,
-      ring: 32,
-      ends: 0.5,
+    k.add(cabinWalls(c), [k.body]);
+    k.add(cabinRoof(c, 0.2), [k.trim]);
+    // the glass, each pane in its black seal: the door's, the quarter light behind it, the screen, the back window
+    const glaze = (wall: 'left' | 'right' | 'front' | 'back', pts: [number, number][]) => {
+      k.add(pane(c, wall, pts, 0.6, 0.025, 0.14), [black]);
+      k.add(pane(c, wall, pts, 0.5, 0.05), [k.glass]);
     };
-    k.add(loft(cabin), [k.glass]);
-    // its pillars in the body colour: the screen's leaning up its edges, one at each door's back, the broad rear ones
-    for (const side of [-1, 1]) {
-      const at = (a: number) => (side > 0 ? a : Math.PI - a);
-      k.add(patch(cabin, (u, v) => [-5.55 + u * 1.9, at(0.62 + (v - 0.5) * 0.4)], 16, 8, 0.07), [k.body]);
-      k.add(patch(cabin, (u, v) => [0.9 + v * 0.55, at(-0.2 + u * 1.1)], 16, 1, 0.07), [k.body]);
-      k.add(patch(cabin, (u, v) => [5.9 + v * 1.8, at(-0.2 + u * 1.2)], 16, 4, 0.07), [k.body]);
+    for (const wall of ['left', 'right'] as const) {
+      glaze(wall, [[0.08, 0.22], [0.505, 0.22], [0.505, 0.94], [0.08, 0.94]]);
+      glaze(wall, [[0.55, 0.22], [0.92, 0.22], [0.92, 0.94], [0.55, 0.94]]);
     }
-    // the roof: white, domed, its gutter overhanging the glass
-    k.add(loft({
-      from: -4.55,
-      to: 7.05,
-      half: () => 4.75,
-      bottom: () => 9.8,
-      top: curve([[-4.55, 9.95], [-3.7, 10.5], [6.1, 10.5], [7.05, 9.95]]),
-      round: 4,
-      steps: 16,
-      ring: 24,
-    }), [k.trim]);
-    // the swivelling spotlight on the roof, its housing the driver's colour (yours gold)
-    k.add(drum(0.75, 1.3, 'z', 0, 11.25, -2.9, 12), [k.scoop, k.scoop, k.scoop]);
-    k.add(drum(0.55, 0.12, 'z', 0, 11.25, -3.6, 12), [k.lamp, k.lamp, k.lamp]);
-    k.box(0.5, 0.6, 0.5, 10.7, -2.9, k.all(black));
-    // black arch extensions round the openings, standing out over the wheels
-    for (const z of axles) for (const x of [-(half + 0.3), half + 0.3]) {
-      k.add(profile((s) => {
-        const a0 = Math.asin((1.9 - hubY) / (archR + 0.55));
-        s.absarc(z, hubY, archR + 0.55, a0, Math.PI - a0, false);
-        s.absarc(z, hubY, archR - 0.05, Math.PI - a0, a0, true);
-      }, 0.75, 0.15, 24).translate(x, 0, 0), [black, black]);
+    glaze('front', [[0.09, 0.22], [0.91, 0.22], [0.91, 0.94], [0.09, 0.94]]);
+    glaze('back', [[0.17, 0.3], [0.83, 0.3], [0.83, 0.9], [0.17, 0.9]]);
+    // its two wipers, parked
+    for (const x of [-2.6, 0.6]) {
+      k.add(drum(0.05, 2.5, 'x', 0, 0, 0, 5).rotateZ(0.12).translate(x + 0.9, 6.75, -4.75), [black, black, black]);
     }
+
+    // the shut lines: the doors, the bonnet, the boot; the seam down each front wing, outside, as these cars have
+    const line = (z0: number, z1: number, y0: number, y1: number) => onSide(h, z0, z1, () => y0, () => y1, 0.02, 4);
+    k.add(joined([
+      line(-4.45, -4.33, 1.6, 5.4), line(1.95, 2.07, 1.6, 5.4),
+      onDeck(h, -10.9, -5.3, () => -3.25, () => -3.13, 0.02), onDeck(h, -10.9, -5.3, () => 3.13, () => 3.25, 0.02),
+    ]), [seam]);
+    k.add(onSide(h, -5, -4.8, () => 1.6, () => 5.35, 0.13, 2), [k.body]);
+    // chrome along the sills' tops, a handle on each door, the filler cap on the left rear wing
+    k.add(onSide(h, -5, 4.9, () => 1.75, () => 1.92, 0.05), [k.chrome]);
+    for (const s of [-1, 1]) k.box(0.22, 0.2, 0.9, 4.95, 1.3, k.all(k.chrome), undefined, s * (flank(h, 1.3, 4.95) + 0.1));
+    k.add(drum(0.4, 0.2, 'x', -(flank(h, 8.6, 5) + 0.05), 5, 8.6, 14), [k.chrome, k.chrome, k.chrome]);
     // a white roundel on each door, for the rally number
-    for (const x of [-(half + 0.06), half + 0.06]) k.add(drum(1.5, 0.1, 'x', x, 4.4, -1.6, 20), [white, white, white]);
-    // the nose: a chrome grille with its bars, round headlamps in chrome rings set in the wings, two spotlights
-    // before the grille (on a night or evening rally), a slim chrome bumper with its overriders
-    k.front(5.4, 2.5, 0.3, 4.1, front - 0.02, k.all(k.chrome));
-    k.front(4.7, 2.0, 0.3, 4.1, front - 0.1, k.all(black));
-    for (const y of [3.45, 4.0, 4.55]) k.front(4.7, 0.16, 0.3, y, front - 0.18, k.all(k.chrome));
-    for (const x of [-3.75, 3.75]) {
-      k.add(drum(1.15, 1.2, 'z', x, 5.0, front + 0.6 - k.noseZ, 20), [k.body, k.body, k.body], k.nose);
-      k.add(drum(1.0, 0.3, 'z', x, 5.0, front - 0.05 - k.noseZ, 20), [k.chrome, k.chrome, k.chrome], k.nose);
-      k.add(drum(0.82, 0.12, 'z', x, 5.0, front - 0.2 - k.noseZ, 20), [k.lamp, k.lamp, k.lamp], k.nose);
+    const disc = 1.45;
+    k.add(onSide(h, -1.2 - disc, -1.2 + disc, (z) => 3.55 - Math.sqrt(Math.max(0, disc ** 2 - (z + 1.2) ** 2)), (z) => 3.55 + Math.sqrt(Math.max(0, disc ** 2 - (z + 1.2) ** 2)), 0.04, 32), [white]);
+
+    // the swivelling spotlight on the roof, its housing the driver's colour (yours gold)
+    k.add(new THREE.CylinderGeometry(0.72, 0.35, 1.1, 18).rotateX(-Math.PI / 2).translate(0, 11.25, -1.7), [k.scoop, k.scoop, k.scoop]);
+    k.add(drum(0.62, 0.1, 'z', 0, 11.25, -2.28, 18), [k.lamp, k.lamp, k.lamp]);
+    k.add(drum(0.14, 0.8, 'y', 0, 10.6, -1.7, 8), [k.chrome, k.chrome, k.chrome]);
+
+    // the nose: a wide grille, broad at the top and rounded, in a chrome frame with chrome bars; round lamps in
+    // chrome rims on the wings' ends; indicators under them; the bent bumper with its overriders
+    const onNose = (g: THREE.BufferGeometry, faces: THREE.Material[]) => k.add(joined([g.translate(0, 0, -k.noseZ)]), faces, k.nose);
+    const mouth = (grow: number, depth: number, z: number) => {
+      const s = new THREE.Shape();
+      const [w, b, y0, y1] = [2.6 + grow, 2.05 + grow, 2.75 - grow, 4.6 + grow];
+      s.moveTo(-b + 0.5, y0);
+      s.lineTo(b - 0.5, y0);
+      s.quadraticCurveTo(b, y0, b + 0.12, y0 + 0.5);
+      s.lineTo(w, y1 - 0.7);
+      s.quadraticCurveTo(w, y1, w - 0.8, y1);
+      s.lineTo(-w + 0.8, y1);
+      s.quadraticCurveTo(-w, y1, -w, y1 - 0.7);
+      s.lineTo(-b - 0.12, y0 + 0.5);
+      s.quadraticCurveTo(-b, y0, -b + 0.5, y0);
+      return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, z);
+    };
+    onNose(mouth(0.2, 0.6, front - 0.12), [k.chrome, k.chrome]);
+    onNose(mouth(0, 0.6, front - 0.16), [black, black]);
+    for (let i = 0; i < 5; i++) k.front(4.2 + i * 0.2, 0.1, 0.1, 3.02 + i * 0.33, front - 0.19, k.all(k.chrome));
+    for (const x of [-3.85, 3.85]) {
+      onNose(new THREE.CylinderGeometry(1.02, 1.12, 1.9, 24).rotateX(-Math.PI / 2).translate(x, 4.55, front + 1.05), [k.body, k.body, k.body]);
+      onNose(drum(1.04, 0.22, 'z', x, 4.55, front + 0.04, 24), [k.chrome, k.chrome, k.chrome]);
+      onNose(new THREE.SphereGeometry(0.86, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.3, 1).rotateX(-Math.PI / 2).translate(x, 4.55, front - 0.05), [k.lamp]);
+      onNose(drum(0.33, 0.4, 'z', x * 0.97, 2.95, front + 0.12, 14), [amber, amber, amber]);
     }
-    if (k.floodlights) for (const x of [-1.5, 1.5]) {
-      k.add(drum(0.9, 0.9, 'z', x, 3.2, front - 0.9 - k.noseZ, 16), [black, black, black], k.nose);
-      k.add(drum(0.75, 0.15, 'z', x, 3.2, front - 1.4 - k.noseZ, 16), [k.lamp, k.lamp, k.lamp], k.nose);
+    if (k.floodlights) for (const x of [-1.3, 1.3]) {
+      onNose(new THREE.CylinderGeometry(0.85, 0.5, 0.8, 20).rotateX(-Math.PI / 2).translate(x, 3.3, front - 0.95), [k.chrome, k.chrome, k.chrome]);
+      onNose(drum(0.74, 0.1, 'z', x, 3.3, front - 1.38, 20), [k.lamp, k.lamp, k.lamp]);
     }
-    k.front(half * 2 - 0.4, 0.5, 0.6, 2.4, front - 0.2, k.all(k.chrome));
-    for (const x of [-2.7, 2.7]) k.front(0.45, 1.4, 0.5, 2.9, front - 0.35, k.all(k.chrome), x);
-    // the tail: a slim chrome bumper with its overriders, the number plate, the boot handle
-    k.box(half * 2 - 0.4, 0.5, 0.6, 2.4, back + 0.2, k.all(k.chrome));
-    for (const x of [-2.7, 2.7]) k.box(0.45, 1.4, 0.5, 2.9, back + 0.35, k.all(k.chrome), undefined, x);
-    k.box(3.4, 1.1, 0.15, 3.7, back + 0.02, k.all(white));
-    k.box(1.6, 0.3, 0.3, 4.9, back - 0.05, k.all(k.chrome));
+    onNose(roundBar(h, -1, 2.05, 0.35, 4.9, 0.2, 1.4), [k.chrome]);
+    // the tail: the bent bumper, the number plate, the boot lid's handle and its shut line
+    k.add(roundBar(h, 1, 2.3, 0.3, 4.7, 0.2, 1.4), [k.chrome]);
+    for (const x of [-2.5, 2.5]) {
+      onNose(new THREE.CapsuleGeometry(0.22, 0.8, 4, 8).translate(x, 2.4, front - 0.5), [k.chrome]);
+      k.add(joined([new THREE.CapsuleGeometry(0.22, 0.8, 4, 8).translate(x, 2.6, back + 0.35)]), [k.chrome]);
+    }
+    k.box(2.9, 0.95, 0.12, 3.6, back + 0.04, k.all(white));
+    k.box(1.1, 0.2, 0.25, 4.45, back - 0.02, k.all(k.chrome));
     return {
       flaps: [black, black],
-      axles: [axles[0], axles[1]],
-      wheel: { radius: 2.1, width: 2.0, half: half - 0.65, rim: '#a7adb5' },
-      tail: { z: back - 0.25, y: 4.7, x: half - 0.8, w: 0.8, h: 1.5 },
+      axles,
+      wheel: { radius: 2.05, width: 1.9, half: 4.75, rim: '#c9ced4', spokes: 8 },
+      tail: { z: back - 0.2, y: 3.95, x: 3.75, w: 0.7, h: 1.25 },
     };
   },
 
