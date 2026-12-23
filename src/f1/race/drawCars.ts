@@ -12,7 +12,6 @@ import type { CarMesh } from '../../engine/render/vehicles3d';
 import type { Grid } from '../../engine/sim';
 import { running, type Race } from '../raceControl';
 import type { Track } from '../racing';
-import { COMPOUNDS } from '../tyres';
 
 /**
  * Exhaust flames: lifting off (slowing, as the brake lights light) above this share of its top speed starts a run of
@@ -96,8 +95,6 @@ export function drawCars(f: CarsFrame): void {
       dust.kick(i, dustKind, at.x, at.y, at.z, at.heading, e.car.vx, e.car.vy, pace * dry, Math.min(1, side / DUST_FROM.slide) * dry, dt, e.car.cls);
     }
     if (dry > 0 && ev.landed > 120) dust.burst(dustKind, at.x, at.y, at.z, Math.min(10, 3 + ev.landed / 40) * dry);
-    // the tyres' compound colour, and spray off a wet road from behind the car at speed
-    l.mesh.userData.tyreMark.color.set(COMPOUNDS[e.tyres.compound].color);
     // the brake lights: lit while the car slows
     const was = l.was ?? { speed, health: e.car.health };
     if (dt > 0 && speed > 30 && (was.speed - speed) / dt > BRAKE_LIGHTS.decel) l.lit = BRAKE_LIGHTS.hold;
