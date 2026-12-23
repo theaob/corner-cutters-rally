@@ -13,6 +13,8 @@ const one = schemeById(q.get('scheme'));
 const dirt = q.has('dirt');
 /** ?night: the cars in their night floodlights */
 const night = q.has('night');
+/** ?lights: their headlamps on (pop-up ones up), as on a damp or wet stage */
+const headlights = q.has('lights');
 const only = CARS.find((c) => c.id === q.get('car'));
 const W = innerWidth;
 const H = innerHeight;
@@ -41,7 +43,7 @@ scene.add(ground);
 const list = only ? [only] : CARS;
 const cars = list.map((c, i) => {
   const paint = one ? liveryOf(one) : (c.paint ?? liveryOf(SCHEMES[[0, 3, 2, 6, 7, 4][i] ?? i]));
-  const mesh = createCarMesh('f1', { ...paint, model: c.id, floodlights: night }, dirt);
+  const mesh = createCarMesh('f1', { ...paint, model: c.id, floodlights: night, headlights }, dirt);
   scene.add(mesh);
   return { car: c, mesh };
 });

@@ -35,6 +35,8 @@ export interface CarLook {
   model?: CarModel;
   /** the extra floodlights some cars carry on a night or evening rally (off by day) */
   floodlights?: boolean;
+  /** the headlamps are on (a damp or wet stage, and always with the floodlights): pop-up ones stand up */
+  headlights?: boolean;
 }
 
 /**
@@ -283,6 +285,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
     nose,
     noseZ,
     floodlights: !!look.floodlights,
+    headlights: !!(look.headlights || look.floodlights),
   };
   const spec = BODIES[look.model ?? 'apex'](kit);
 

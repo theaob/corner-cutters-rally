@@ -49,6 +49,8 @@ export interface BodyKit {
   noseZ: number;
   /** the car wears its night floodlights (a night or evening rally), not by day */
   floodlights: boolean;
+  /** its headlamps are on: pop-up ones stand up */
+  headlights: boolean;
 }
 
 export interface Slant {
@@ -552,7 +554,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
    * STILETTO, after the first car built only to win rallies, champion through the mid 1970s: tiny, wide and low, the
    * engine behind the seats. A sharp wedge of a nose between bulging front wings, a visor of a screen wrapped round a
    * helmet of a cabin, the louvred engine cover falling from the roof to a ducktail, wide haunches over the rear
-   * wheels; at night a pod of five spotlights on the nose. Its own paint: white, the lip and the sills green, green
+   * wheels; its headlamps pop up out of the wings when they are on, a pod of five spotlights between them at night. Its own paint: white, the lip and the sills green, green
    * and red stripes up the bonnet and the doors and in a V down the engine cover, gold wheels; the roof's spoiler in
    * the driver's colour (yours gold). Built from curved panels, to the real car's proportions.
    */
@@ -638,10 +640,10 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.add(joined([0, 1, 2, 3, 4, 5, 6].map(slot)), [black]);
     const line = (z: number, y0: number, y1: number) => onSide(h, z, z + 0.09, () => y0, () => y1, 0.06, 2);
     k.add(joined([line(-4.9, 1.5, 4.8), line(3.6, 1.5, 4.8), onDeck(h, -4.75, -4.66, () => -4.5, () => 4.5, 0.03, 2)]), [seam]);
-    // (the lids of its pop-up headlamps, folded away in the wings)
-    k.add(joined([-1, 1].flatMap((s) => {
+    // (its pop-up headlamps, folded away in the wings: their lids' outlines)
+    if (!k.headlights) k.add(joined([-1, 1].flatMap((s) => {
       const lid = (z0: number, z1: number, x0: number, x1: number) => onDeck(h, z0, z1, () => Math.min(s * x0, s * x1), () => Math.max(s * x0, s * x1), 0.05, 12);
-      return [lid(-12.1, -12.02, 3, 4.9), lid(-10.9, -10.82, 3, 4.9), lid(-12.1, -10.82, 3, 3.08), lid(-12.1, -10.82, 4.82, 4.9)];
+      return [lid(-12.1, -12.02, 3.1, 4.9), lid(-10.4, -10.32, 3.1, 4.9), lid(-12.1, -10.32, 3.1, 3.18), lid(-12.1, -10.32, 4.82, 4.9)];
     })), [seam]);
     for (const s of [-1, 1]) k.box(0.16, 0.18, 0.8, 4.78, 2.9, k.all(black), undefined, s * (flank(h, 2.9, 4.78) + 0.02));
     // the roof's spoiler, and the ducktail
@@ -670,13 +672,28 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
       onNose(drum(0.56, 0.8, 'z', x, 2.1, z + 0.1, 20), k.chrome);
       onNose(lens(0.48, x, 2.1, z - 0.32), yellow);
     }
+    // the headlamps up, the lights on: a pod out of each wing, its lid in the body colour, a round lamp in its dark face
+    if (k.headlights) for (const x of [-4, 4]) {
+      onNose(profile((s) => {
+        s.moveTo(-11.75, 3.4);
+        s.lineTo(-11.75, 5.95);
+        s.quadraticCurveTo(-11.7, 6.2, -11.3, 6.15);
+        s.lineTo(-9.4, 5.3);
+        s.lineTo(-9.4, 4.85);
+        s.lineTo(-10.4, 4.1);
+      }, 1.6, 0.12, 3).translate(x, 0, 0), k.body);
+      onNose(plate(0.76, 3.9, 5.92, 0.2, 0.2, -11.92).translate(x, 0, 0), black);
+      onNose(drum(0.66, 0.25, 'z', x, 5.15, -11.98, 20), k.chrome);
+      onNose(lens(0.57, x, 5.15, -12.1), k.lamp);
+    }
+    // (the spotlights' pod between them)
     if (k.floodlights) {
-      const z = front + 2.7;
-      const y = deckAt(h, 0, z) - 0.25;
-      onNose(plate(4.7, y, y + 2.15, 0.6, 0.9, z), black);
+      const z = -11.2;
+      const y = deckAt(h, 0, z) - 0.3;
+      onNose(plate(3.02, y, y + 1.65, 0.4, 0.9, z), black);
       for (let i = -2; i <= 2; i++) {
-        onNose(drum(0.84, 0.3, 'z', i * 1.84, y + 1.12, z - 0.1, 20), k.chrome);
-        onNose(lens(0.74, i * 1.84, y + 1.12, z - 0.24), k.lamp);
+        onNose(drum(0.56, 0.3, 'z', i * 1.18, y + 0.92, z - 0.1, 20), k.chrome);
+        onNose(lens(0.48, i * 1.18, y + 0.92, z - 0.24), k.lamp);
       }
     }
     // the tail: a black panel between the lamps, the plate, twin pipes

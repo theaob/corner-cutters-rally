@@ -318,7 +318,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   const [fireLight] = makeFireLights(world.scene, 1);
   const addLook = (): CarLook => {
     const paint = yourCar ? { ...yourCar.paint, model: yourCar.id } : liveryOf(scheme);
-    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold' }, !!layout.dirt);
+    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold', headlights: weather.id !== 'dry' }, !!layout.dirt);
     world.scene.add(mesh);
     return { mesh, fx: new CarFx(mesh, fireLight) };
   };
