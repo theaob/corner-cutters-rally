@@ -339,8 +339,13 @@ export function cabinRoof(c: Cabin, gutter = 0): THREE.BufferGeometry {
   // (the crown: drawn in to the middle, still rising a little)
   const last = rows[rows.length - 1];
   const mid = (c.head.front + c.head.back) / 2;
+  const wide = Math.max(...last.map((p) => p[0]));
+  const long = Math.max(...last.map((p) => p[2])) - mid;
   for (const t of [0.25, 0.5, 0.75, 1]) {
-    rows.push(last.map(([x, , z]): P3 => [x * (1 - t), c.head.y + rise + (c.roof - rise) * (1 - (1 - t) ** 2), mid + (z - mid) * (1 - t)]));
+    rows.push(last.map(([x, , z]): P3 => {
+      const [ex, ez] = [(x * (1 - t)) / wide, ((z - mid) * (1 - t)) / long];
+      return [x * (1 - t), c.head.y + rise + (c.roof - rise) * (1 - ex * ex) * (1 - ez * ez), mid + (z - mid) * (1 - t)];
+    }));
   }
   return sheet(rows, true);
 }
