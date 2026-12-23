@@ -1403,173 +1403,137 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
   },
 
   /**
-   * MERLIN 200, 1980s: the purpose-built mid-engined four-wheel-drive coupe of late Group B (the RS200's kind of car).
-   * A low rounded nose, a big raked screen set well forward, a short roof with an intake on top, broad hips with
-   * intakes ahead of the rear wheels, a long engine cover to a tail wing grown from the body.
+   * MERLIN 200, after the purpose-built mid-engined four-wheel-drive coupe of late Group B: short, wide and soft all
+   * over. A round nose with a round lamp set in each corner, a big raked screen, a short roof with an intake on it, a
+   * back window falling into a high tail, hips swelling over the rear wheels, a spoiler grown from the body. Its own
+   * paint: white, blue from the doors back with white stripes slanting down it, a blue intake; the spoiler's lip in
+   * the driver's colour (yours gold). Built from curved panels, to the real car's proportions.
    */
   merlin(k) {
-    const w = 12.8;
-    const front = -12.8;
-    const back = 12.4;
+    const front = -13.5;
+    const back = 13.7;
+    const axles: [number, number] = [-8.5, 8.9];
     const black = k.paint(0x16171b);
     const blue = k.paint(0x1f4f9e);
     const white = k.paint(0xf4f4f0);
-    const red = k.paint(0xd42a2a);
+    const tailRed = k.paint(0x5a1416);
     const amber = k.paint(0xf29a1a);
-    /** the bonnet's height at `z`, from the nose up to the screen */
-    const bonnet = (z: number) => 4.75 + ((z - front - 0.3) * 1.05) / (-4.8 - front - 0.3);
-    // the wheels sit in openings cut straight into the body: no arches stand out from the sides
-    const hubY = 2.25;
-    const axles = [-7.9, 8.3];
-    const R = 2.85;
-    const a = Math.asin((hubY - 1.4) / R);
-    // the body in one piece: a low rounded nose, the bonnet rising gently to the screen, the sides level along the
-    // doors, rising behind them to a short deck and a square tail
-    k.add(profile((s) => {
-      s.moveTo(front + 0.6, 1.4);
-      s.lineTo(axles[0] - R * Math.cos(a), 1.4);
-      s.absarc(axles[0], hubY, R, Math.PI + a, -a, true);
-      s.lineTo(axles[1] - R * Math.cos(a), 1.4);
-      s.absarc(axles[1], hubY, R, Math.PI + a, -a, true);
-      s.lineTo(back - 0.4, 1.4);
-      s.lineTo(back, 2);
-      s.lineTo(back, 6.2);
-      s.lineTo(back - 0.3, 6.35);
-      s.lineTo(9.4, 6.7);
-      s.lineTo(3.2, 5.6);
-      s.lineTo(-4.8, 5.6);
-      s.lineTo(front + 1.3, bonnet(front + 1.3));
-      s.quadraticCurveTo(front, 4.75, front, 3.6);
-      s.lineTo(front, 2.1);
-      s.quadraticCurveTo(front, 1.5, front + 0.6, 1.4);
-    }, w, 0.3, 24), [k.pods, k.body]);
-    // a dark liner inside each wheel opening, so it reads as a wheel well
-    for (const z of axles) {
-      k.add(profile((s) => {
-        s.moveTo(z + R * Math.cos(a), 1.4);
-        s.absarc(z, hubY, R, -a, Math.PI + a, false);
-        s.lineTo(z - (R - 0.12) * Math.cos(a), 1.4);
-        s.absarc(z, hubY, R - 0.12, Math.PI + a, -a, true);
-      }, w - 0.4, 0, 24), [black, black]);
-    }
-    // the glasshouse: a raked screen, a short low roof, a long back window sloping down to the deck
-    k.add(profile((s) => {
-      s.moveTo(-4.9, 5.5);
-      s.lineTo(-1.6, 8.35);
-      s.lineTo(2.6, 8.35);
-      s.lineTo(9.3, 6.7);
-      s.lineTo(9.3, 5.5);
-    }, w - 2), [k.glass, k.glass]);
-    k.add(profile((s) => {
-      s.moveTo(-1.8, 8.25);
-      s.lineTo(2.8, 8.25);
-      s.lineTo(2.7, 8.7);
-      s.lineTo(-1.5, 8.7);
-    }, w - 1.7, 0.25, 2), [k.body, k.body]);
-    // the roof intake at the back of the roof, its mouth facing forward, its back sloping down over the back window
-    k.add(profile((s) => {
-      s.moveTo(1.4, 8.6);
-      s.lineTo(1.4, 9.3);
-      s.lineTo(4.4, 9.3);
-      s.lineTo(5.8, 7.6);
-      s.lineTo(2.6, 8.3);
-      s.lineTo(2.6, 8.6);
-    }, 4.2, 0.12, 2), [blue, blue]);
-    k.box(3.6, 0.5, 0.1, 8.95, 1.33, k.all(black));
-    for (const side of [-1, 1]) {
-      const x = side * (w - 2) / 2;
-      // (the screen pillars; the broad rear quarter, solid from the doors back, a small window high in it)
-      k.add(profile((s) => {
-        s.moveTo(-5.1, 5.5);
-        s.lineTo(-1.8, 8.35);
-        s.lineTo(-1.3, 8.35);
-        s.lineTo(-4.6, 5.5);
-      }, 0.3).translate(x, 0, 0), [k.body, k.body]);
-      k.add(profile((s) => {
-        s.moveTo(2.6, 8.4);
-        s.lineTo(9.4, 6.75);
-        s.lineTo(9.4, 5.5);
-        s.lineTo(2.9, 5.5);
-      }, 0.3).translate(x, 0, 0), [k.body, k.body]);
-      k.add(profile((s) => {
-        s.moveTo(3.3, 6.5);
-        s.lineTo(4.6, 6.5);
-        s.lineTo(4.6, 7.75);
-        s.lineTo(3.3, 8.05);
-      }, 0.1).translate(x + side * 0.18, 0, 0), [black, black]);
-    }
-    // the tail wing grown from the deck, its tips rising, its lip in the driver's colour (yours gold)
-    k.add(profile((s) => {
-      s.moveTo(8.8, 6.75);
-      s.lineTo(back + 0.4, 7.35);
-      s.lineTo(back + 0.4, 6.95);
-      s.lineTo(back - 0.4, 6.3);
-    }, w - 0.2, 0.1, 3), [k.body, k.body]);
-    k.box(w - 0.4, 0.18, 0.25, 7.4, back + 0.3, k.all(k.scoop));
-    // the colours: white, the back half of the car blue from the doors on, a white notch in the doors, white stripes
-    // slanting down and back across the blue ahead of the rear wheels
-    /** a flat piece in the (z, y) plane on a side at `x` */
-    const side2d = (pts: [number, number][], x: number, m: THREE.Material) => {
-      k.add(profile((s) => {
-        s.moveTo(pts[0][0], pts[0][1]);
-        for (const [z, y] of pts.slice(1)) s.lineTo(z, y);
-      }, 0.08).translate(x, 0, 0), [m, m]);
+    const mesh = k.paint(0x4a4d55);
+    const seam = k.paint(0x8f8d86);
+    const h: Hull = {
+      front, back, axles, hub: 2.25, arch: 2.75,
+      half: curve([[front, 5.2], [-11, 5.75], [-8.5, 6], [-4.5, 5.65], [2, 5.75], [8.6, 6.3], [11.5, 6.15], [back, 5.7]]),
+      round: { front: 1.7, back: 1.1, square: 3 },
+      top: curve([[front, 3.5], [front + 0.5, 4.15], [front + 1.5, 4.75], [-8.5, 5.75], [-6, 5.8], [0, 5.65], [3.5, 5.9], [8.9, 6.6], [back - 1, 6.7], [back, 6.35]]),
+      sill: curve([[front, 1.75], [front + 1.2, 1.4], [6, 1.4], [back - 1.5, 1.8], [back, 2.2]]),
+      shoulder: 0.7,
+      crown: curve([[front, 0.12], [-11.8, 0.05], [-8.5, -0.25], [-6, 0.08], [back, 0.1]]),
+      waist: { y: 3.8, under: 0.5, over: 0.22 },
     };
-    /** the top of the body side (under the windows) at `z` */
-    const waist = (z: number) => (z < 3.2 ? 5.6 : z < 9.4 ? 5.6 + ((z - 3.2) * 1.1) / 6.2 : 6.7 - ((z - 9.4) * 0.35) / (back - 0.3 - 9.4)) - 0.15;
-    for (const side of [-1, 1]) {
-      const bx = side * (w / 2 + 0.04);
-      // (the blue from the doors back, round the rear wheel's opening)
-      k.add(profile((s) => {
-        s.moveTo(-3.4, 1.6);
-        s.lineTo(axles[1] - (R + 0.02) * Math.cos(a), 1.6);
-        s.absarc(axles[1], hubY, R + 0.02, Math.PI + a, -a, true);
-        s.lineTo(back - 0.4, 1.6);
-        s.lineTo(back - 0.4, waist(back - 0.4));
-        s.lineTo(9.4, waist(9.4));
-        s.lineTo(3.2, waist(3.2));
-        s.lineTo(-0.6, waist(-0.6));
-        s.lineTo(-3.4, 3.9);
-      }, 0.08, 0, 12).translate(bx, 0, 0), [blue, blue]);
-      // (the white notch cut into the doors)
-      side2d([[-2.4, 1.9], [-0.6, 1.9], [-0.6, 3.9], [-2.4, 3.9]], side * (w / 2 + 0.07), white);
-      for (const z0 of [-0.4, 0.4, 1.2, 2]) {
-        side2d([[z0, waist(z0)], [z0 + 0.4, waist(z0 + 0.4)], [z0 + 2.6, 1.6], [z0 + 2.2, 1.6]], side * (w / 2 + 0.07), white);
-      }
+    k.add(hull(h), [k.body]);
+    k.add(wells(h, 3.3), [black]);
+    k.add(lips(h, 0.3, 0.13), [k.body]);
+
+    // the cabin: a big raked screen, a short roof
+    const c: Cabin = {
+      base: { y: 5.3, front: -6.6, back: 4.6, half: 5.05 },
+      head: { y: 8.4, front: -2.5, back: 3.3, half: 4 },
+      corner: 1.5, roof: 0.5, edge: 0.85,
+    };
+    k.add(cabinWalls(c), [k.body]);
+    k.add(smoothRoof(c), [k.body]);
+    const glaze = (t0: number, t1: number, low: (t: number) => number, high: (t: number) => number) => {
+      k.add(wrapPane(c, t0, t1, low, high, 0.4, 0.025, 0.1), [black]);
+      k.add(wrapPane(c, t0, t1, low, high, 0.4, 0.05), [k.glass]);
+    };
+    glaze(-4.6, 4.6, () => 0.19, () => 0.99);
+    const sweep = (t: number) => 0.16 + 0.12 * Math.max(0, (Math.abs(t) - 6) / 4.5) ** 2;
+    glaze(4.95, 9.75, sweep, () => 0.95);
+    glaze(-9.75, -4.95, sweep, () => 0.95);
+    for (const x of [-1.6, 1.5]) k.add(drum(0.05, 2.5, 'x', 0, 0, 0, 5).rotateZ(0.1).translate(x, 6.35, -5.65), [black, black, black]);
+    // the engine cover, falling from the roof to the high tail, the back window in it, a small dark window each side
+    const e: Hull = {
+      front: 2, back: back - 0.5, axles: [-90, 90], hub: 0, arch: 1,
+      half: curve([[2, 4.95], [5, 5], [back, 5.3]]),
+      round: { front: 0.25, back: 0.8, square: 4 },
+      top: curve([[2, 8.62], [3.4, 8.55], [6, 7.95], [9.5, 7.2], [back - 0.5, 6.85]]),
+      sill: () => 5.2,
+      shoulder: 0.55,
+      crown: 0.12,
+      waist: { y: 5.4, under: 0, over: 0.5 },
+    };
+    k.add(hull(e), [k.body]);
+    k.add(onDeck(e, 5.3, 9.3, () => -3.6, () => 3.6, 0.05, 16), [black]);
+    k.add(onDeck(e, 5.45, 9.15, () => -3.45, () => 3.45, 0.08, 16), [k.glass]);
+    k.add(onSide(e, 3.5, 5.7, () => 6.35, (z) => 7.65 - (z - 3.5) * 0.24, 0.04, 8), [black]);
+    // the intake on the roof, its mouth forward, its back running down on to the engine cover
+    k.add(profile((s) => {
+      s.moveTo(0.9, 8.6);
+      s.lineTo(0.8, 9.4);
+      s.quadraticCurveTo(1.2, 9.65, 2, 9.62);
+      s.quadraticCurveTo(4.2, 9.4, 5.9, 8);
+      s.lineTo(4, 8.2);
+    }, 4.2, 0.18, 6), [blue, blue]);
+    k.box(3.6, 0.5, 0.1, 9.12, 0.68, k.all(black));
+
+    // the colours: blue from the doors back, its front edge slanting up, four white stripes slanting down across it
+    const lid = (z: number) => h.top(z) - h.shoulder + 0.15;
+    const low = (z: number) => Math.min(lid(z), edge(h, z));
+    k.add(onSide(h, -3.6, back - 0.55, low, (z) => Math.max(low(z), Math.min(lid(z), 3.4 + ((z + 3.6) * 1.9) / 2.8)), 0.035, 130), [blue]);
+    for (const z0 of [0.7, 1.5, 2.3, 3.1]) {
+      const fall = (z: number) => 5.1 - (z - z0) * 1.6;
+      const clamp = (z: number, y: number) => Math.min(lid(z), Math.max(low(z), y));
+      k.add(onSide(h, z0 - 0.2, z0 + 2.9, (z) => clamp(z, fall(z)), (z) => clamp(z, fall(z - 0.4)), 0.07, 40), [white]);
     }
-    // a small black vent in the middle of the bonnet's nose
-    k.box(2, 0.1, 0.5, bonnet(front + 2.2) + 0.03, front + 2.2, k.all(black));
-    // the nose: round headlamps set into the bonnet's rounded front, a white bumper below with a black grille, amber
-    // indicators either side, black slots low, a black splitter
-    for (const x of [-4.3, 4.3]) {
-      k.add(drum(0.9, 0.6, 'z', x, 3.95, front + 0.1 - k.noseZ, 16), [black, black, black], k.nose);
-      k.add(drum(0.72, 0.15, 'z', x, 3.95, front - 0.25 - k.noseZ, 16), [k.lamp, k.lamp, k.lamp], k.nose);
+    k.add(roundel(h, -1.35, 3.35, 1.25, 0.08), [white]);
+    // the shut lines, the handles, the vents on the bonnet, the intakes low in the hips
+    const line = (z: number) => onSide(h, z, z + 0.09, () => 1.6, () => 5.1, 0.09, 2);
+    k.add(joined([line(-4.7), line(2.9), onDeck(h, -7.05, -6.96, () => -4.2, () => 4.2, 0.05, 2)]), [seam]);
+    for (const s of [-1, 1]) k.box(0.16, 0.18, 0.8, 4.95, 0.3, k.all(black), undefined, s * (flank(h, 0.3, 4.95) + 0.06));
+    for (const s of [-1, 1]) k.add(joined([0, 1, 2].map((i) => onDeck(h, -9.8 + i * 0.5, -9.52 + i * 0.5, () => s * 1.9 - 0.9, () => s * 1.9 + 0.9, 0.06, 2))), [black]);
+    k.add(onSide(h, 5.15, 5.95, () => 3.3, () => 5, 0.1, 5), [black]);
+    // the spoiler, swelling up out of the tail, its lip in the driver's colour
+    k.add(profile((s) => {
+      s.moveTo(back - 4, 6.3);
+      s.lineTo(back - 0.3, 6.2);
+      s.lineTo(back + 0.45, 7.75);
+      s.lineTo(back + 0.2, 7.9);
+      s.quadraticCurveTo(back - 1.5, 6.95, back - 4, 6.75);
+    }, 10.3, 0.16, 6), [k.body, k.body]);
+    k.box(10.3, 0.2, 0.4, 7.98, back + 0.28, k.all(k.scoop));
+
+    // the nose: a round headlamp set in each corner, a dark mouth between amber indicators, slots low, a splitter;
+    // two big round lamps on it at night
+    const onNose = nosePart(k);
+    for (const s of [-1, 1]) {
+      const z = tipAt(h, -1, 4, 3.75) + 0.08;
+      onNose(drum(0.92, 1.1, 'z', s * 3.9, 3.72, z + 0.25, 24), k.body);
+      onNose(drum(0.8, 0.2, 'z', s * 3.9, 3.72, z - 0.26, 24), black);
+      onNose(lens(0.7, s * 3.9, 3.72, z - 0.35), k.lamp);
+      onNose(plate(0.62, 2.5, 2.85, 0.1, 0.5, front - 0.02).translate(s * 3.05, 0, 0.1), amber);
+      onNose(plate(0.8, 1.85, 2.2, 0.1, 0.5, front).translate(s * 3.05, 0, 0.1), black);
     }
-    k.front(w - 1.4, 1.5, 0.5, 2.45, front - 0.05, k.all(k.body));
-    k.front(4.4, 0.8, 0.1, 2.6, front - 0.33, k.all(black));
-    for (const x of [-3.7, 3.7]) {
-      k.front(1.4, 0.35, 0.1, 3.0, front - 0.33, k.all(amber), x);
-      k.front(1.8, 0.4, 0.1, 2.0, front - 0.33, k.all(black), x);
-    }
-    k.front(w - 1, 0.15, 1.2, 1.45, front - 0.3, k.all(black));
-    // at night or in the evening, two big round lamps on the bumper
-    if (k.floodlights) for (const x of [-2.4, 2.4]) {
-      k.add(drum(0.85, 0.5, 'z', x, 2.6, front - 0.6 - k.noseZ, 14), [k.chrome, k.chrome, k.chrome], k.nose);
-      k.add(drum(0.72, 0.1, 'z', x, 2.6, front - 0.87 - k.noseZ, 14), [k.lamp, k.lamp, k.lamp], k.nose);
-    }
-    // the tail: a black mesh panel between round red lamps, twin exhausts low
-    k.box(w - 1, 2.2, 0.12, 4.9, back + 0.03, k.all(black));
-    for (const x of [-(w / 2 - 1.5), w / 2 - 1.5]) for (const dx of [-0.6, 0.6]) {
-      k.add(drum(0.5, 0.15, 'z', x + dx, 5.3, back + 0.08, 12), [red, red, red]);
-    }
-    k.box(w + 0.2, 0.9, 0.5, 2.1, back + 0.15, k.all(black));
-    for (const x of [0.9, 1.7]) k.add(drum(0.35, 0.8, 'z', x, 1.75, back + 0.3, 10), [black, black, black]);
+    onNose(plate(2, 2.1, 2.95, 0.2, 0.4, front - 0.07), black);
+    onNose(joined([0, 1].map((i) => plate(1.85, 2.36 + i * 0.27, 2.42 + i * 0.27, 0.02, 0.1, front - 0.11))), mesh);
+    const splitter: Hull = {
+      ...h, front: front - 0.4, back: front + 1.6, axles: [-90, 90], half: () => 5.6, round: { front: 1.6, back: 0.1, square: 3 },
+      top: () => 1.7, sill: () => 1.45, shoulder: 0.06, crown: 0, waist: { y: 1.5, under: 0, over: 0 },
+    };
+    onNose(hull(splitter), black);
+    if (k.floodlights) for (const x of [-1.95, 1.95]) spotlight(k, 0.95, x, 3.1, front - 0.75, k.chrome);
+    // the tail: a mesh panel across it with two round lamps at each end, the plate, a black bumper, twin pipes
+    k.add(plate(4.95, 4, 5.95, 0.25, 0.25, back - 0.15), [black]);
+    k.add(joined([0, 1, 2, 3, 4].map((i) => plate(2.3, 4.32 + i * 0.3, 4.4 + i * 0.3, 0.02, 0.05, back + 0.1))), [mesh]);
+    for (const x of [-3.05, 3.05]) k.add(drum(0.52, 0.4, 'z', x, 5, back + 0.12, 20), [tailRed, tailRed, tailRed]);
+    k.box(2.6, 0.75, 0.16, 3.4, back + 0.06, k.all(seam));
+    k.add(roundBar(h, 1, 2.45, 0.1, 4.9, 0.3, 1.2), [black]);
+    for (const x of [-0.5, 0.5]) k.add(drum(0.36, 2.4, 'z', x, 1.8, back - 0.6, 12), [k.chrome, black, black]);
     return {
       flaps: [blue, blue],
-      axles: [axles[0], axles[1]],
-      wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.55, rim: '#c9ccd1' },
-      tail: { z: back + 0.1, y: 5.3, x: w / 2 - 1.5, w: 2.2, h: 1 },
-      exhaust: { x: 1.3, y: 1.75, z: back + 0.7 },
+      axles,
+      wheel: { radius: 2.25, width: 2.5, half: 4.75, rim: '#c9ccd1', spokes: 5 },
+      tail: { z: back + 0.02, y: 5, x: 4.25, w: 1.05, h: 1.05, round: true },
+      exhaust: { x: 0.5, y: 1.8, z: back + 0.6 },
     };
   },
 
