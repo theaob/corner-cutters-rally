@@ -2128,10 +2128,51 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     for (const [d0, d1, m] of [[0, 0.28, white], [0.34, 0.54, black]] as const) {
       k.add(onSide(h, -4.6, back - 0.25, (z) => belt(z) - d1, (z) => belt(z) - d0, 0.045, 110), [m]);
     }
-    // the bonnet's vents: a big one in the middle, a small one each side by the screen
-    const slats = (n: number, z0: number, x: number, half: number) => Array.from({ length: n }, (_, i) =>
-      onDeck(h, z0 + i * 0.52, z0 + 0.3 + i * 0.52, () => x - half, () => x + half, 0.06, 2));
-    k.add(joined([...slats(4, -9, 0, 2), ...slats(3, -7.2, -3.7, 0.75), ...slats(3, -7.2, 3.7, 0.75)]), [black]);
+    // the bonnet's vents. The big one is a wide U in two halves, its ends reaching back to the screen, meshed, a rim
+    // round each half and a lip kicked up ahead of it
+    const [z0, notch, z1] = [-8.9, -7, -6.1];
+    const inner = (z: number) => 0.13 + Math.max(0, z - notch) * 1.75;
+    const outer = (z: number) => 2.55 + (z - z0) * 0.14;
+    /** a rim round an opening, `x0(z)` to `x1(z)` across at each of `zs` */
+    const rim = (zs: number[], x0: (z: number) => number, x1: (z: number) => number, r: number) => {
+      const at = (x: number, z: number) => new THREE.Vector3(x, deckAt(h, x, z) + 0.05, z);
+      const path = new THREE.CurvePath<THREE.Vector3>();
+      const pts = [...zs.map((z) => at(x1(z), z)), ...[...zs].reverse().map((z) => at(x0(z), z))];
+      pts.forEach((q, i) => path.add(new THREE.LineCurve3(q, pts[(i + 1) % pts.length])));
+      return joined([new THREE.TubeGeometry(path, 90, r, 6, true)]);
+    };
+    const holes: THREE.BufferGeometry[] = [];
+    const wires: THREE.BufferGeometry[] = [];
+    const rims: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) {
+      const a = (z: number) => (s > 0 ? inner(z) : -outer(z));
+      const b = (z: number) => (s > 0 ? outer(z) : -inner(z));
+      holes.push(onDeck(h, z0, z1, a, b, 0.06, 24, 8));
+      for (let z = z0 + 0.4; z < z1 - 0.1; z += 0.42) wires.push(onDeck(h, z, z + 0.07, a, b, 0.09, 1));
+      for (let u = 0.6; u < 3; u += 0.45) {
+        // (the wires along it, only where the opening is)
+        const [from, to] = [Math.max(z0, z0 + (u - 2.55) / 0.14), Math.min(z1, notch + (u - 0.13) / 1.75)];
+        if (to - from > 0.2) wires.push(onDeck(h, from, to, () => s * u - 0.03, () => s * u + 0.03, 0.09, 6, 1));
+      }
+      rims.push(rim([z0, notch, z1], a, b, 0.09));
+    }
+    rims.push(profile((s) => {
+      const y = (z: number) => deckAt(h, 0, z);
+      s.moveTo(z0 - 0.75, y(z0 - 0.75) - 0.15);
+      s.lineTo(z0 - 0.75, y(z0 - 0.75) - 0.02);
+      s.quadraticCurveTo(z0 - 0.3, y(z0) + 0.02, z0 - 0.02, y(z0) + 0.2);
+      s.lineTo(z0 + 0.08, y(z0) + 0.1);
+      s.lineTo(z0 + 0.08, y(z0) - 0.15);
+    }, 5.25, 0.05, 6));
+    // (a duct sunk into one side, a teardrop widening back; a small louvred outlet on the other)
+    const drop = (z: number) => 0.1 + 0.62 * Math.min(1, Math.max(0, (z + 8.5) / 1.7)) ** 1.6;
+    holes.push(onDeck(h, -8.5, -6.7, (z) => 3.95 - drop(z), (z) => 3.95 + drop(z), 0.06, 24, 4));
+    rims.push(rim([-8.5, -7.8, -7.3, -6.95, -6.7], (z) => 3.95 - drop(z), (z) => 3.95 + drop(z), 0.07));
+    holes.push(...[0, 1, 2].map((i) => onDeck(h, -7.75 + i * 0.45, -7.5 + i * 0.45, () => -4.5, () => -3.4, 0.06, 2)));
+    rims.push(rim([-7.95, -6.4], () => -4.65, () => -3.25, 0.07));
+    for (const g of rims) k.add(g, g.groups.length > 1 ? [k.body, k.body] : [k.body]);
+    k.add(joined(holes), [black]);
+    k.add(joined(wires), [mesh]);
     // the shut lines, the handles
     const line = (z: number) => onSide(h, z, z + 0.09, () => 1.6, () => 5.4, 0.04, 2);
     k.add(joined([line(-3.8), line(1.5), ...[-1, 1].map((s) => onDeck(h, edgeZ + 0.05, -5.3, () => s * 4.85 - 0.045, () => s * 4.85 + 0.045, 0.04))]), [seam]);
