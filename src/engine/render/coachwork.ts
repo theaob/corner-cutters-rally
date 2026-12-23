@@ -147,7 +147,7 @@ export function hull(h: Hull): THREE.BufferGeometry {
   // (sections close together where it turns: the rounded ends, and round each opening)
   const at = new Set<number>();
   const add = (z: number) => at.add(Math.round(Math.min(h.back, Math.max(h.front, z)) * 1e4) / 1e4);
-  for (let i = 0; i <= 28; i++) add(h.front + ((h.back - h.front) * i) / 28);
+  for (let i = 0; i <= 56; i++) add(h.front + ((h.back - h.front) * i) / 56);
   for (let i = 0; i <= 14; i++) {
     const d = 1 - (1 - (i / 14) ** h.round.square) ** (1 / h.round.square);
     add(h.front + h.round.front * d);
@@ -407,6 +407,56 @@ export function cabinRoof(c: Cabin, gutter = 0): THREE.BufferGeometry {
     rows.push(outline(c.head, c.corner, c.edge * (1 - Math.cos(a)), c.head.y + 0.12 + (rise - 0.12) * Math.sin(a)));
   }
   return crowned(rows, c);
+}
+
+/**
+ * Glass that bends round the cabin's corners: from `t0` to `t1` px along the wall (measured at mid height, 0 at the
+ * middle of the front, right positive, left negative), between the shares of its height `low(t)` and `high(t)`, its
+ * corners rounded by `r` px, `grow` px bigger all round (its seal), `out` px proud.
+ */
+export function wrapPane(c: Cabin, t0: number, t1: number, low: Fn, high: Fn, r: number, out: number, grow = 0): THREE.BufferGeometry {
+  // (half the way round, front to back: the two rings' points pair up)
+  const half = (g: Ring): P3[] => {
+    const o = outline(g, c.corner, 0, g.y);
+    return [[0, g.y, g.front], ...o.slice(21, 28), ...o.slice(0, 7), [0, g.y, g.back]];
+  };
+  const [base, head] = [half(c.base), half(c.head)];
+  const mid = base.map((p, i) => new THREE.Vector3(...p).lerp(new THREE.Vector3(...head[i]), 0.5));
+  const far = [0];
+  for (let i = 1; i < mid.length; i++) far.push(far[i - 1] + mid[i].distanceTo(mid[i - 1]));
+  const at = (t: number, v: number): THREE.Vector3 => {
+    const d = Math.abs(t);
+    let i = 0;
+    while (i < far.length - 2 && d > far[i + 1]) i++;
+    const u = (d - far[i]) / (far[i + 1] - far[i] || 1);
+    const p = (g: P3[]) => new THREE.Vector3(...g[i]).lerp(new THREE.Vector3(...g[i + 1]), u);
+    const q = p(base).lerp(p(head), v);
+    return t < 0 ? q.setX(-q.x) : q;
+  };
+  const [a, b] = [t0 - grow, t1 + grow];
+  const round = r + grow;
+  const ts = new Set<number>();
+  for (let i = 0; i <= 48; i++) ts.add(a + ((b - a) * i) / 48);
+  for (let i = 0; i <= 8; i++) {
+    const d = round * (1 - Math.cos((i / 8) * (Math.PI / 2)));
+    ts.add(a + d);
+    ts.add(b - d);
+  }
+  const rows: P3[][] = [...ts].sort((x, y) => x - y).map((t) => {
+    const tall = at(t, 0).distanceTo(at(t, 1));
+    const d = Math.min(t - a, b - t, round);
+    const cut = (round - Math.sqrt(Math.max(0, round ** 2 - (round - d) ** 2)) - grow) / tall;
+    const [v0, v1] = [low(t) + cut, high(t) - cut];
+    const m = (low(t) + high(t)) / 2;
+    const row: P3[] = [];
+    for (let j = 0; j <= 6; j++) {
+      const v = Math.min(v0, m) + ((Math.max(v1, m) - Math.min(v0, m)) * j) / 6;
+      const n = at(t + 0.05, v).sub(at(t - 0.05, v)).cross(at(t, 1).sub(at(t, 0))).normalize();
+      row.push(at(t, v).addScaledVector(n, -out).toArray() as P3);
+    }
+    return row;
+  });
+  return sheet(rows);
 }
 
 /**
