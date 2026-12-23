@@ -381,6 +381,31 @@ export function smoothRoof(c: Cabin): THREE.BufferGeometry {
   return crowned(rows, c);
 }
 
+/** Paint on a `smoothRoof`: the strip from `x0` to `x1` across, `z0` to `z1` along, `out` px proud. */
+export function onRoof(c: Cabin, x0: number, x1: number, z0: number, z1: number, out = 0.03): THREE.BufferGeometry {
+  const { base, head } = c;
+  const rise = c.roof * 0.75;
+  // (where the roof's edge has bent over flat, as smoothRoof has it)
+  const inset = (a: number) => (a / (head.y - base.y)) * rise + c.edge;
+  const front = head.front + inset(head.front - base.front);
+  const back = head.back - inset(base.back - head.back);
+  const wide = head.half - inset(base.half - head.half);
+  const mid = (front + back) / 2;
+  const rows: P3[][] = [];
+  for (let i = 0; i <= 16; i++) {
+    const z = z0 + ((z1 - z0) * i) / 16;
+    const row: P3[] = [];
+    for (let j = 0; j <= 6; j++) {
+      const x = x0 + ((x1 - x0) * j) / 6;
+      // (its rows draw in to the middle together: how far out a point is, is its furthest share)
+      const [ex, ez] = [Math.min(1, Math.abs(x / wide)), Math.min(1, Math.abs((z - mid) / (back - mid)))];
+      row.push([x, head.y + rise + (c.roof - rise) * (1 - ex * ex) * (1 - ez * ez) + out, z]);
+    }
+    rows.push(row);
+  }
+  return sheet(rows, true);
+}
+
 /** A roof's rows closed over: drawn in to the middle, still rising a little to the crown. */
 function crowned(rows: P3[][], c: Cabin): THREE.BufferGeometry {
   const rise = c.roof * 0.75;
