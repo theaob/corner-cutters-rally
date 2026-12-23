@@ -82,9 +82,10 @@ export interface Hull {
   /** the height of its top (bonnet, waist, boot) and of its sill, along the car */
   top: Fn;
   sill: Fn;
-  /** the shoulder's radius where the flank turns over into the top, and how much higher the top is along the middle */
+  /** the shoulder's radius where the flank turns over into the top, and how much higher the top is along the middle (less than
+   * 0: the wings stand higher than the bonnet between them) */
   shoulder: number;
-  crown: number;
+  crown: number | Fn;
   /** the height it's widest at, and how far it draws in from there down to the sill and up to the shoulder */
   waist: { y: number; under: number; over: number };
   /** the wheel openings: each axle's z, the hubs' height and the openings' radius */
@@ -127,7 +128,7 @@ function over(h: Hull, z: number, t: number): [number, number] {
   }
   const x = (wide - r) * (2 - 2 * t);
   const e = wide - r > 0.01 ? x / (wide - r) : 0;
-  return [x, top + h.crown * Math.min(1, wide / 3) * (1 - e * e)];
+  return [x, top + (typeof h.crown === 'number' ? h.crown : h.crown(z)) * Math.min(1, wide / 3) * (1 - e * e)];
 }
 
 /** The hull's top at (x, z): where a bonnet stripe, a strap or a lamp stands. */
@@ -268,19 +269,22 @@ export function onDeck(h: Hull, z0: number, z1: number, x0: Fn, x1: Fn, out = 0.
   return sheet(rows, true);
 }
 
+/** Where the hull's nose (`end` −1) or tail (1) is at (x, y): the z of its surface there. */
+export function tipAt(h: Hull, end: -1 | 1, x: number, y: number): number {
+  let d = 0;
+  while (d < 6 && flank(h, (end < 0 ? h.front : h.back) - end * d, y) < Math.abs(x)) d += 0.02;
+  return (end < 0 ? h.front : h.back) - end * d;
+}
+
 /**
  * A round bar `r` px thick bent across the car at height `y` round the hull's nose (`end` −1) or tail (1), `off` px clear
  * of it, reaching `half` px out to each side.
  */
 export function roundBar(h: Hull, end: -1 | 1, y: number, off: number, half: number, r: number, tall = 1): THREE.BufferGeometry {
   const pts: THREE.Vector3[] = [];
-  const tip = end < 0 ? h.front : h.back;
   for (let i = 0; i <= 24; i++) {
     const x = -half + (2 * half * i) / 24;
-    // (where the plan is |x| wide, in from the tip)
-    let d = 0;
-    while (d < 6 && flank(h, tip - end * d, y) < Math.abs(x)) d += 0.02;
-    pts.push(new THREE.Vector3(x, 0, tip - end * d + end * off));
+    pts.push(new THREE.Vector3(x, 0, tipAt(h, end, x, y) + end * off));
   }
   const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 8).scale(1, tall, 1).translate(0, y, 0);
   g.clearGroups();
@@ -311,7 +315,7 @@ export interface Cabin {
 function outline(r: Ring, corner: number, inset: number, y: number): P3[] {
   const half = r.half - inset;
   const [front, back] = [r.front + inset, r.back - inset];
-  const c = Math.max(0.05, corner - inset * 0.5);
+  const c = Math.max(0.05, Math.min(corner - inset * 0.5, half * 0.95, ((back - front) / 2) * 0.95));
   const pts: P3[] = [];
   const quarter: [number, number, number][] = [[half - c, back - c, 0], [-half + c, back - c, 1], [-half + c, front + c, 2], [half - c, front + c, 3]];
   for (const [x, z, q] of quarter) {
@@ -328,6 +332,45 @@ export function cabinWalls(c: Cabin): THREE.BufferGeometry {
   return sheet([outline(c.base, c.corner, 0, c.base.y), outline(c.head, c.corner, 0, c.head.y)], true);
 }
 
+/**
+ * Its roof with no gutter: the screen, the sides and the back window each carry on up at their own slope and bend over
+ * into it (`edge` px of bend), so a steeply raked cabin runs into its roof in one line, no lid on top.
+ */
+export function smoothRoof(c: Cabin): THREE.BufferGeometry {
+  const { base, head } = c;
+  const tall = head.y - base.y;
+  const rise = c.roof * 0.75;
+  // (how far each wall leans in for each px it climbs)
+  const lean = { front: (head.front - base.front) / tall, back: (base.back - head.back) / tall, half: (base.half - head.half) / tall };
+  const ring = (t: number): Ring => {
+    const inset = (k: number) => 2 * t * (1 - t) * k * rise + t * t * (k * rise + c.edge);
+    return { y: head.y + rise * (2 * t - t * t), front: head.front + inset(lean.front), back: head.back - inset(lean.back), half: head.half - inset(lean.half) };
+  };
+  const rows: P3[][] = [];
+  for (let i = 0; i <= 8; i++) {
+    const g = ring(i / 8);
+    rows.push(outline(g, c.corner, 0, g.y));
+  }
+  return crowned(rows, c);
+}
+
+/** A roof's rows closed over: drawn in to the middle, still rising a little to the crown. */
+function crowned(rows: P3[][], c: Cabin): THREE.BufferGeometry {
+  const rise = c.roof * 0.75;
+  const last = rows[rows.length - 1];
+  const zs = last.map((p) => p[2]);
+  const mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const wide = Math.max(...last.map((p) => p[0]));
+  const long = Math.max(...zs) - mid;
+  for (const t of [0.25, 0.5, 0.75, 1]) {
+    rows.push(last.map(([x, , z]): P3 => {
+      const [ex, ez] = [(x * (1 - t)) / wide, ((z - mid) * (1 - t)) / long];
+      return [x * (1 - t), c.head.y + rise + (c.roof - rise) * (1 - ex * ex) * (1 - ez * ez), mid + (z - mid) * (1 - t)];
+    }));
+  }
+  return sheet(rows, true);
+}
+
 /** Its roof, its edge rounded over, overhanging the walls by `gutter`. */
 export function cabinRoof(c: Cabin, gutter = 0): THREE.BufferGeometry {
   const rows = [outline(c.head, c.corner, 0.05, c.head.y), outline(c.head, c.corner, -gutter, c.head.y), outline(c.head, c.corner, -gutter, c.head.y + 0.12)];
@@ -336,18 +379,7 @@ export function cabinRoof(c: Cabin, gutter = 0): THREE.BufferGeometry {
     const a = (i / 7) * (Math.PI / 2);
     rows.push(outline(c.head, c.corner, c.edge * (1 - Math.cos(a)), c.head.y + 0.12 + (rise - 0.12) * Math.sin(a)));
   }
-  // (the crown: drawn in to the middle, still rising a little)
-  const last = rows[rows.length - 1];
-  const mid = (c.head.front + c.head.back) / 2;
-  const wide = Math.max(...last.map((p) => p[0]));
-  const long = Math.max(...last.map((p) => p[2])) - mid;
-  for (const t of [0.25, 0.5, 0.75, 1]) {
-    rows.push(last.map(([x, , z]): P3 => {
-      const [ex, ez] = [(x * (1 - t)) / wide, ((z - mid) * (1 - t)) / long];
-      return [x * (1 - t), c.head.y + rise + (c.roof - rise) * (1 - ex * ex) * (1 - ez * ez), mid + (z - mid) * (1 - t)];
-    }));
-  }
-  return sheet(rows, true);
+  return crowned(rows, c);
 }
 
 /**
