@@ -303,6 +303,36 @@ export function tipAt(h: Hull, end: -1 | 1, x: number, y: number): number {
   return (end < 0 ? h.front : h.back) - end * d;
 }
 
+/** `g`, built round x 0 with its face at z 0, turned and moved to lie on the hull's nose (`end` −1) or tail (1) round (x, y). */
+export function against(h: Hull, end: -1 | 1, x: number, y: number, g: THREE.BufferGeometry, reach = 0.6): THREE.BufferGeometry {
+  const s = Math.sign(x) || 1;
+  const [a, b] = [Math.abs(x) - reach, Math.abs(x) + reach].map((u) => tipAt(h, end, u, y));
+  return g.rotateY(-s * Math.atan((b - a) / (2 * reach))).translate(x, 0, (a + b) / 2);
+}
+
+/** A flat outline laid on a curved surface as paint: `at` says where each of its points goes, `up` which way it faces. */
+export function decal(outline: [number, number][], at: (u: number, v: number) => P3, up: THREE.Vector3): THREE.BufferGeometry {
+  const flat = outline.map(([u, v]) => new THREE.Vector2(u, v));
+  const pos: number[] = [];
+  const lay = (a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, depth: number): void => {
+    if (depth) {
+      // (cut small, to follow the curve)
+      const [ab, bc, ca] = [a.clone().lerp(b, 0.5), b.clone().lerp(c, 0.5), c.clone().lerp(a, 0.5)];
+      for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) lay(t[0], t[1], t[2], depth - 1);
+      return;
+    }
+    const [p, q, r] = [a, b, c].map((v) => new THREE.Vector3(...at(v.x, v.y)));
+    const out = q.clone().sub(p).cross(r.clone().sub(p)).dot(up) > 0;
+    for (const v of out ? [p, q, r] : [p, r, q]) pos.push(v.x, v.y, v.z);
+  };
+  for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(flat, [])) lay(flat[a], flat[b], flat[d], 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return joined([g]);
+}
+
 /**
  * A round bar `r` px thick bent across the car at height `y` round the hull's nose (`end` −1) or tail (1), `off` px clear
  * of it, reaching `half` px out to each side.
