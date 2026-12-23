@@ -9,14 +9,16 @@ import { canvas } from '../engine/render/sprites';
 import { pixelTexture } from '../engine/render/textures';
 import { addDaylight, type Daylight } from '../engine/render/daylight';
 import type { Pt } from './racing';
-import { HALF_WIDTH, LANES, TILE as T, type Circuit } from './circuit';
+import { HALF_WIDTH, LANES, TIGHT, TILE as T, type Circuit, type CircuitCell } from './circuit';
 import { DRY, type Weather } from './weather';
-import { buildForest } from './forest3d';
+import { FOREST, VINES, buildForest } from './forest3d';
 import { buildCamels } from './camels';
 import { buildDressing, stopAt } from './stageDressing';
 import { buildSpectators } from './spectators';
 import { buildTunnels } from './tunnels3d';
 import { RIVIERA, shoreAt } from './riviera';
+import { LAND, RIVER, fbm, lakeRadius } from './landscape';
+import { buildLandmarks } from './landmarks3d';
 
 export interface CircuitScene extends Daylight {
   scene: THREE.Scene;
@@ -80,6 +82,19 @@ export const RIVIERA_LOOK = {
   beach: '#e6d7ae', beachDot: '#cdbd92', verge: ['#d9cba6', '#d2c39c'], vergeDot: '#bfae86', lamp: '#ffd27a',
 };
 
+/** The land's own looks (landscape.ts): a moor's heather; a glacier's ice and its crevasses; a canyon's sand and red
+ * rock; a salt pan; a vineyard's earth and its vines; water, open and frozen, and its banks; the sea's beach */
+export const LANDS = {
+  heather: '#86705e', heatherDot: ['#9c6c98', '#6e7a44', '#b48aac'],
+  glacier: '#cfe6f1', crevasse: '#8fb9cf',
+  canyonSand: '#d39a68', canyonRock: '#b4603c', strata: '#8e4528',
+  salt: '#eeece4', saltShade: '#e6e3d8', saltCrack: '#cbc5b4',
+  vineyard: '#a07a4e', vineyardDot: '#8a6440', vines: ['#4f6b34', '#5d7a3a', '#46622e'],
+  water: ['#3d8fb8', '#4aa0c6', '#2f7aa6'], ripple: '#b8e2f2', bank: '#8a7b5c', bankDot: '#a8977a',
+  ice: ['#d4e9f3', '#c4dfee', '#e4f2f8'], crack: '#9ec2d6', drift: '#f6f9fb',
+  beach: '#e6d7ae', foam: '#eefcff',
+};
+
 /** samples either side of each that its painted normal is averaged over */
 const NORMAL_SPAN = 4;
 
@@ -124,7 +139,7 @@ export function offsetLine(samples: { x: number; y: number; dir: number }[], nor
 }
 
 function paint(circuit: Circuit): HTMLCanvasElement {
-  const { width: W, height: H, cells, track } = circuit;
+  const { width: W, height: H, track } = circuit;
   const [c, x] = canvas(W * T, H * T);
   const r = rng(11);
   const forest = !!circuit.layout.forest;
@@ -143,97 +158,364 @@ function paint(circuit: Circuit): HTMLCanvasElement {
     const c = [hs[j * row + i], hs[j * row + i + 1], hs[(j + 1) * row + i], hs[(j + 1) * row + i + 1]];
     return { h: (c[0] + c[1] + c[2] + c[3]) / 4, steep: (Math.max(...c) - Math.min(...c)) / T };
   };
-  // run-off and surroundings, tile by tile
-  for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) {
-      const cell = cells[j * W + i];
-      const px = i * T;
-      const py = j * T;
-      if (cell === 'gravel' && !(dirt && snowy)) {
-        // (a snow stage's run-off is snow all through: its own branch, below)
-        x.fillStyle = desert ? DESERT.gravel : '#d8c49a';
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < 10; k++) {
-          x.fillStyle = desert ? DESERT.gravelDot[r() < 0.5 ? 0 : 1] : r() < 0.5 ? '#c4ae82' : '#e6d6b0';
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 1, 1);
-        }
-      } else if (riviera && sea?.[j * W + i]) {
-        // the sea: turquoise in the shallows, deeper blue further out (in bands, their edges broken up), foam along the shore
-        const out = py + oy - shoreAt(riviera, px + ox) + 40 + (r() - 0.5) * 36;
-        x.fillStyle = L.sea[out < 30 ? 0 : out < 90 ? 1 : 2];
-        x.fillRect(px, py, T, T);
-        const shore = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].some(([a, b]) => a >= 0 && b >= 0 && a < W && b < H && !sea[b * W + a]);
-        for (let k = 0; k < (shore ? 9 : 1); k++) {
-          if (!shore && r() < 0.6) continue;
-          x.fillStyle = shore ? L.foam : L.sea[0];
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), shore ? 3 : 4, 1);
-        }
-      } else if (riviera) {
-        // the Riviera's land: red rock where it's steep (the cliffs), a beach low by the sea, maquis on the slopes;
-        // by the road, its dusty verge
-        const { h, steep } = relief(i, j);
-        const wall = cell === 'wall';
-        const rock = wall && steep > ROCK_STEEP;
-        const beach = wall && !rock && h < 12;
-        x.fillStyle = !wall ? L.verge[(i + j) % 4 < 2 ? 0 : 1] : rock ? L.rock : beach ? L.beach : L.maquis;
-        x.fillRect(px, py, T, T);
-        // (the rock's strata: lines across it, drawn out down a cliff's face)
-        if (rock) {
-          x.fillStyle = L.strata;
-          for (let k = (j * 7) % 5; k < T; k += 5) x.fillRect(px, py + k, T, 1);
-        }
-        for (let k = 0; k < (rock ? 5 : 3); k++) {
-          x.fillStyle = !wall ? L.vergeDot : rock ? L.rockDot[r() < 0.6 ? 0 : 1] : beach ? L.beachDot : L.maquisDot[Math.floor(r() * 3)];
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), rock ? 4 : wall ? 2 : 1, 1);
-        }
-      } else if (dirt && !snowy && !desert) {
-        // on dirt, dry earth: the run-off graded in stripes; past the treeline rougher, stones strewn over it
-        const wall = cell === 'wall';
-        x.fillStyle = wall ? D.ground : D.graded[(i + j) % 4 < 2 ? 0 : 1];
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < (wall ? 4 : 3); k++) {
-          x.fillStyle = wall ? D.groundDot[Math.floor(r() * 3)] : D.gradedDot;
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), wall ? 2 : 1, 1);
-        }
-      } else if (snowy) {
-        // under snow: the run-off groomed in stripes; past the treeline deep snow, the steep ground's rock showing through it
-        const { steep } = relief(i, j);
-        const wall = cell === 'wall';
-        const rock = wall && steep > ROCK_STEEP;
-        x.fillStyle = wall ? SNOWFIELD.snow : SNOWFIELD.groomed[(i + j) % 4 < 2 ? 0 : 1];
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < (rock ? 5 : 3); k++) {
-          x.fillStyle = rock && r() < 0.7 ? SNOWFIELD.rockDot : wall ? SNOWFIELD.snowDot[r() < 0.6 ? 0 : 1] : SNOWFIELD.groomedDot;
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), wall ? 2 : 1, 1);
-        }
-      } else if (mountain && cell === 'wall') {
-        // in the mountains, past the treeline: snow up high, bare rock where it's steep, alpine meadow elsewhere
-        const { h, steep } = relief(i, j);
-        const snow = h > SNOW_LINE;
-        const rock = !snow && steep > ROCK_STEEP;
-        x.fillStyle = snow ? MOUNTAIN.snow : rock ? MOUNTAIN.rock : MOUNTAIN.meadow;
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < 3; k++) {
-          x.fillStyle = snow ? (steep > ROCK_STEEP && r() < 0.6 ? MOUNTAIN.rockDot[0] : MOUNTAIN.snowDot) : rock ? MOUNTAIN.rockDot[r() < 0.5 ? 0 : 1] : MOUNTAIN.meadowDot[r() < 0.7 ? 0 : 1];
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), rock ? 2 : 1, rock ? 1 : 2);
-        }
-      } else if (desert) {
-        // in the desert, sand: smoothed and striped on the run-off, rippled past the treeline
-        x.fillStyle = cell === 'wall' ? DESERT.sand : (i + j) % 4 < 2 ? DESERT.runoff : DESERT.runoffStripe;
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < 3; k++) {
-          x.fillStyle = cell === 'wall' && r() < 0.5 ? DESERT.ripple : DESERT.speck;
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), cell === 'wall' ? 3 : 1, 1);
-        }
-      } else {
-        // grass everywhere else (the track is painted over it); mown stripes on the run-off; in a forest, its dark floor past the treeline
-        x.fillStyle = cell === 'wall' ? (forest ? FOREST_FLOOR : '#4b9444') : (i + j) % 4 < 2 ? '#5aa84f' : '#62b156';
-        x.fillRect(px, py, T, T);
-        for (let k = 0; k < 3; k++) {
-          x.fillStyle = cell === 'wall' && forest ? (r() < 0.5 ? '#3a5a2a' : '#5a4a2e') : '#3f8a3c';
-          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 1, 2);
+  const land = circuit.layout.land;
+  // (the land's heights: up a mountain, the snow line's over the road's own middle height)
+  const roadRise = circuit.layout.elevation.map(([, h]) => h).sort((a, b) => a - b);
+  const middle = roadRise[Math.floor(roadRise.length / 2)] ?? 0;
+  const snowLine = land ? Math.max(SNOW_LINE, middle + land.relief * 0.45) : SNOW_LINE;
+  const glacierLine = middle + (land?.relief ?? 0) * 0.3;
+  /** a tile's ground: `cell`'s look at tile (i, j), drawn at (px, py) on `x` (a pattern's: no sea, no land's own)) */
+  const tile = (x: CanvasRenderingContext2D, i: number, j: number, px: number, py: number, cell: CircuitCell, pattern: boolean) => {
+    if (cell === 'gravel' && !(dirt && snowy)) {
+      // (a snow stage's run-off is snow all through: its own branch, below)
+      x.fillStyle = desert ? DESERT.gravel : '#d8c49a';
+      x.fillRect(px, py, T, T);
+      for (let k = 0; k < 10; k++) {
+        x.fillStyle = desert ? DESERT.gravelDot[r() < 0.5 ? 0 : 1] : r() < 0.5 ? '#c4ae82' : '#e6d6b0';
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 1, 1);
+      }
+    } else if (riviera && !pattern && sea?.[j * W + i]) {
+      // the sea: turquoise in the shallows, deeper blue further out (in bands, their edges broken up), foam along the shore
+      const out = py + oy - shoreAt(riviera, px + ox) + 40 + (r() - 0.5) * 36;
+      x.fillStyle = L.sea[out < 30 ? 0 : out < 90 ? 1 : 2];
+      x.fillRect(px, py, T, T);
+      const shore = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].some(([a, b]) => a >= 0 && b >= 0 && a < W && b < H && !sea[b * W + a]);
+      for (let k = 0; k < (shore ? 9 : 1); k++) {
+        if (!shore && r() < 0.6) continue;
+        x.fillStyle = shore ? L.foam : L.sea[0];
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), shore ? 3 : 4, 1);
+      }
+    } else if (riviera) {
+      // the Riviera's land: red rock where it's steep (the cliffs), a beach low by the sea, maquis on the slopes;
+      // by the road, its dusty verge
+      const { h, steep } = relief(i, j);
+      const wall = cell === 'wall';
+      const rock = wall && steep > ROCK_STEEP;
+      const beach = wall && !rock && h < 12;
+      x.fillStyle = !wall ? L.verge[(i + j) % 4 < 2 ? 0 : 1] : rock ? L.rock : beach ? L.beach : L.maquis;
+      x.fillRect(px, py, T, T);
+      // (the rock's strata: lines across it, drawn out down a cliff's face)
+      if (rock) {
+        x.fillStyle = L.strata;
+        for (let k = (j * 7) % 5; k < T; k += 5) x.fillRect(px, py + k, T, 1);
+      }
+      for (let k = 0; k < (rock ? 5 : 3); k++) {
+        x.fillStyle = !wall ? L.vergeDot : rock ? L.rockDot[r() < 0.6 ? 0 : 1] : beach ? L.beachDot : L.maquisDot[Math.floor(r() * 3)];
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), rock ? 4 : wall ? 2 : 1, 1);
+      }
+    } else if (dirt && !snowy && !desert) {
+      // on dirt, dry earth: the run-off graded in stripes; past the treeline rougher, stones strewn over it
+      const wall = cell === 'wall';
+      // (on a moor, past the treeline heather)
+      const moor = wall && !pattern && land?.ground === 'heather';
+      x.fillStyle = moor ? LANDS.heather : wall ? D.ground : D.graded[(i + j) % 4 < 2 ? 0 : 1];
+      x.fillRect(px, py, T, T);
+      for (let k = 0; k < (wall ? 4 : 3); k++) {
+        x.fillStyle = moor ? LANDS.heatherDot[Math.floor(r() * 3)] : wall ? D.groundDot[Math.floor(r() * 3)] : D.gradedDot;
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), wall ? 2 : 1, 1);
+      }
+    } else if (snowy) {
+      // under snow: the run-off groomed in stripes; past the treeline deep snow, the steep ground's rock showing through it
+      const { steep } = relief(i, j);
+      const wall = cell === 'wall';
+      const rock = wall && steep > ROCK_STEEP;
+      // (up on the glacier: blue ice, crevasses across it)
+      const ice = wall && !pattern && land?.ground === 'glacier' && !rock && relief(i, j).h > glacierLine;
+      x.fillStyle = ice ? LANDS.glacier : wall ? SNOWFIELD.snow : SNOWFIELD.groomed[(i + j) % 4 < 2 ? 0 : 1];
+      x.fillRect(px, py, T, T);
+      if (ice && r() < 0.35) {
+        x.fillStyle = LANDS.crevasse;
+        x.fillRect(px + Math.floor(r() * 6), py + Math.floor(r() * T), 6 + Math.floor(r() * 8), 1);
+      }
+      for (let k = 0; k < (rock ? 5 : 3); k++) {
+        x.fillStyle = rock && r() < 0.7 ? SNOWFIELD.rockDot : wall ? SNOWFIELD.snowDot[r() < 0.6 ? 0 : 1] : SNOWFIELD.groomedDot;
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), wall ? 2 : 1, 1);
+      }
+    } else if (mountain && cell === 'wall') {
+      // in the mountains, past the treeline: snow up high, bare rock where it's steep, alpine meadow elsewhere
+      const { h, steep } = relief(i, j);
+      const snow = h > snowLine;
+      const rock = !snow && steep > ROCK_STEEP;
+      const heather = land?.ground === 'heather';
+      x.fillStyle = snow ? MOUNTAIN.snow : rock ? MOUNTAIN.rock : heather ? LANDS.heather : MOUNTAIN.meadow;
+      x.fillRect(px, py, T, T);
+      for (let k = 0; k < 3; k++) {
+        x.fillStyle = snow ? (steep > ROCK_STEEP && r() < 0.6 ? MOUNTAIN.rockDot[0] : MOUNTAIN.snowDot) : rock ? MOUNTAIN.rockDot[r() < 0.5 ? 0 : 1] : heather ? LANDS.heatherDot[Math.floor(r() * 3)] : MOUNTAIN.meadowDot[r() < 0.7 ? 0 : 1];
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), rock ? 2 : 1, rock ? 1 : 2);
+      }
+      // (where the snow line crosses the tile: its edge drawn finer, 4 px at a time, wandering a little)
+      if (!pattern) {
+        const hs = circuit.grid.heights!;
+        const row = W + 1;
+        const c = [hs[j * row + i], hs[j * row + i + 1], hs[(j + 1) * row + i], hs[(j + 1) * row + i + 1]];
+        if (Math.min(...c) < snowLine + 26 && Math.max(...c) > snowLine - 26) {
+          for (let b = 0; b < 4; b++) {
+            for (let a = 0; a < 4; a++) {
+              const u = (a + 0.5) / 4;
+              const v = (b + 0.5) / 4;
+              const sub = c[0] * (1 - u) * (1 - v) + c[1] * u * (1 - v) + c[2] * (1 - u) * v + c[3] * u * v;
+              // (its line wandering in drifts: smooth noise, not speckle)
+              const on = sub + fbm((px + a * 4) / 90, (py + b * 4) / 90, 13) * 26 > snowLine;
+              x.fillStyle = on ? MOUNTAIN.snow : rock ? MOUNTAIN.rock : heather ? LANDS.heather : MOUNTAIN.meadow;
+              x.fillRect(px + a * 4, py + b * 4, 4, 4);
+            }
+          }
         }
       }
+    } else if (desert) {
+      // in the desert, sand: smoothed and striped on the run-off, rippled past the treeline (a salt pan's white; a
+      // canyon's sand redder, and its mesas' sides red rock in strata)
+      const wall = cell === 'wall' && !pattern;
+      const salt = wall && land?.ground === 'salt';
+      const canyon = land?.shape === 'mesas';
+      if (wall && canyon && relief(i, j).steep > ROCK_STEEP) {
+        x.fillStyle = LANDS.canyonRock;
+        x.fillRect(px, py, T, T);
+        x.fillStyle = LANDS.strata;
+        for (let k = (j * 5) % 4; k < T; k += 4) x.fillRect(px, py + k, T, 1);
+        return;
+      }
+      if (salt) {
+        x.fillStyle = LANDS.salt;
+        x.fillRect(px, py, T, T);
+        x.fillStyle = LANDS.saltShade;
+        for (let k = 0; k < 4; k++) x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 2, 1);
+        return;
+      }
+      x.fillStyle = cell === 'wall' ? (canyon ? LANDS.canyonSand : DESERT.sand) : (i + j) % 4 < 2 ? DESERT.runoff : DESERT.runoffStripe;
+      x.fillRect(px, py, T, T);
+      for (let k = 0; k < 3; k++) {
+        x.fillStyle = cell === 'wall' && r() < 0.5 ? DESERT.ripple : DESERT.speck;
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), cell === 'wall' ? 3 : 1, 1);
+      }
+    } else {
+      // grass everywhere else (the track is painted over it); mown stripes on the run-off; in a forest, its dark floor past the treeline
+      if (cell === 'wall' && land?.ground === 'vines') {
+        // (a vineyard's earth: the vines are drawn on it in rows, below)
+        x.fillStyle = LANDS.vineyard;
+        x.fillRect(px, py, T, T);
+        for (let k = 0; k < 3; k++) {
+          x.fillStyle = LANDS.vineyardDot;
+          x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 1, 1);
+        }
+        return;
+      }
+      x.fillStyle = cell === 'wall' ? (forest ? FOREST_FLOOR : '#4b9444') : (i + j) % 4 < 2 ? '#5aa84f' : '#62b156';
+      x.fillRect(px, py, T, T);
+      for (let k = 0; k < 3; k++) {
+        x.fillStyle = cell === 'wall' && forest ? (r() < 0.5 ? '#3a5a2a' : '#5a4a2e') : '#3f8a3c';
+        x.fillRect(px + Math.floor(r() * T), py + Math.floor(r() * T), 1, 2);
+      }
+    }
+  };
+  // the ground, tile by tile: everywhere as past the treeline (the run-off is painted over it after, smooth along the road)
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) tile(x, i, j, i * T, j * T, 'wall', false);
+  // the land's own, drawn over it (landscape.ts): a salt pan's cracks, a vineyard's rows, the water
+  if (land?.ground === 'salt') {
+    // (the crust cracked into plates: a jittered grid's points, each joined to the next across and down)
+    const S = 44;
+    const cols = Math.ceil((W * T) / S) + 2;
+    const rows = Math.ceil((H * T) / S) + 2;
+    const jx = (a: number, b: number) => a * S + (((a * 928371 + b * 123457) % 97) / 97 - 0.5) * S * 0.7;
+    const jy = (a: number, b: number) => b * S + (((a * 364479 + b * 765431) % 89) / 89 - 0.5) * S * 0.7;
+    x.strokeStyle = LANDS.saltCrack;
+    x.lineWidth = 1;
+    x.beginPath();
+    for (let b = 0; b < rows; b++) {
+      for (let a = 0; a < cols; a++) {
+        x.moveTo(jx(a, b), jy(a, b));
+        x.lineTo(jx(a + 1, b), jy(a + 1, b));
+        x.moveTo(jx(a, b), jy(a, b));
+        x.lineTo(jx(a, b + 1), jy(a, b + 1));
+      }
+    }
+    x.stroke();
+  }
+  if (land?.ground === 'vines') {
+    // (plot by plot, the vines in rows, one way or the other across the plot: as forest3d's cypresses line them)
+    const P = VINES.plot;
+    const gap = 9;
+    x.lineWidth = 4;
+    x.setLineDash([4, 2]);
+    for (let gy = -FOREST.beyond; gy < H * T; gy += P) {
+      for (let gx = -FOREST.beyond; gx < W * T; gx += P) {
+        if (gx + P < 0 || gy + P < 0) continue;
+        const across = ((gx / P) * 7 + (gy / P) * 3) % 2 === 0;
+        x.strokeStyle = LANDS.vines[Math.abs((gx / P) * 5 + (gy / P)) % 3];
+        x.beginPath();
+        for (let k = 10; k < P - 6; k += gap) {
+          if (across) {
+            x.moveTo(gx + 10, gy + k);
+            x.lineTo(gx + P - 8, gy + k);
+          } else {
+            x.moveTo(gx + k, gy + 10);
+            x.lineTo(gx + k, gy + P - 8);
+          }
+        }
+        x.stroke();
+      }
+    }
+    x.setLineDash([]);
+  }
+  // the run-off, smooth along the road out to the treeline each side (as the tiles have it, near enough): mown,
+  // graded, groomed or swept, by the stage; gravel on the outside of tight bends
+  {
+    const look = (cell: CircuitCell) => {
+      const [pc, px] = canvas(4 * T, 4 * T);
+      for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) tile(px, a, b, a * T, b * T, cell, true);
+      return x.createPattern(pc, 'repeat')!;
+    };
+    const runoff = look('grass');
+    const gravel = look('gravel');
+    const pts = track.samples;
+    const nrm = paintNormals(pts, !!track.open);
+    const [along, against] = circuit.edges;
+    const quad = (i: number, side: number, from: number, to: (k: number) => number) => {
+      const a = pts[i];
+      const b = pts[i + 1];
+      x.beginPath();
+      x.moveTo(a.x + nrm[i].x * side * from, a.y + nrm[i].y * side * from);
+      x.lineTo(a.x + nrm[i].x * side * (HALF_WIDTH + to(i)), a.y + nrm[i].y * side * (HALF_WIDTH + to(i)));
+      x.lineTo(b.x + nrm[i + 1].x * side * (HALF_WIDTH + to(i + 1)), b.y + nrm[i + 1].y * side * (HALF_WIDTH + to(i + 1)));
+      x.lineTo(b.x + nrm[i + 1].x * side * from, b.y + nrm[i + 1].y * side * from);
+      x.closePath();
+      x.fill();
+    };
+    for (const side of [1, -1]) {
+      const edge = side > 0 ? along : against;
+      const to = (k: number) => edge[k] + 1;
+      x.fillStyle = runoff;
+      for (let i = 0; i + 1 < pts.length; i++) quad(i, side, 0, to);
+      // (the outside of a tight bend: where the bend's centre is the other side)
+      x.fillStyle = gravel;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const c = pts[i].curve;
+        if (Math.abs(c) > TIGHT && (c > 0 ? side < 0 : side > 0) && !circuit.tunnel?.[i]) quad(i, side, HALF_WIDTH + 4, to);
+      }
+    }
+  }
+  for (const w of circuit.waters ?? []) {
+    if (w.kind === 'river') {
+      // a river: its muddy, stony banks, the water, a paler current down its middle, ripples on it
+      const line = () => {
+        x.beginPath();
+        w.pts.forEach((p, k) => (k ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y)));
+      };
+      x.lineJoin = 'round';
+      x.lineCap = 'round';
+      x.strokeStyle = LANDS.bank;
+      x.lineWidth = RIVER.half * 2 + 16;
+      line();
+      x.stroke();
+      x.strokeStyle = LANDS.water[2];
+      x.lineWidth = RIVER.half * 2;
+      line();
+      x.stroke();
+      x.strokeStyle = LANDS.water[0];
+      x.lineWidth = RIVER.half * 1.2;
+      line();
+      x.stroke();
+      x.strokeStyle = LANDS.water[1];
+      x.lineWidth = RIVER.half * 0.5;
+      line();
+      x.stroke();
+      x.strokeStyle = LANDS.ripple;
+      x.lineWidth = 1;
+      x.setLineDash([3, 17]);
+      for (const off of [-RIVER.half * 0.55, RIVER.half * 0.2]) {
+        x.beginPath();
+        w.pts.forEach((p, k) => {
+          const q = w.pts[Math.min(w.pts.length - 1, k + 1)];
+          const a = Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2;
+          const [px, py] = [p.x + Math.cos(a) * off, p.y + Math.sin(a) * off];
+          if (k) x.lineTo(px, py);
+          else x.moveTo(px, py);
+        });
+        x.stroke();
+      }
+      x.setLineDash([]);
+    } else if (w.kind === 'lake') {
+      // a lake: its shore, and on it open water, or on snow ice: cracked, snow drifted over it
+      const frozen = !!land?.frozen;
+      const outline = (grow: number) => {
+        x.beginPath();
+        for (let k = 0; k <= 96; k++) {
+          const a = (k / 96) * Math.PI * 2;
+          const rr = lakeRadius(w.r, a, w.seed) + grow;
+          if (k) x.lineTo(w.x + Math.cos(a) * rr, w.y + Math.sin(a) * rr);
+          else x.moveTo(w.x + Math.cos(a) * rr, w.y + Math.sin(a) * rr);
+        }
+        x.closePath();
+      };
+      x.fillStyle = frozen ? LANDS.drift : LANDS.bank;
+      outline(10);
+      x.fill();
+      x.fillStyle = frozen ? LANDS.ice[0] : LANDS.water[1];
+      outline(0);
+      x.fill();
+      x.fillStyle = frozen ? LANDS.ice[1] : LANDS.water[0];
+      outline(-w.r * 0.25);
+      x.fill();
+      if (!frozen) {
+        x.fillStyle = LANDS.water[2];
+        outline(-w.r * 0.55);
+        x.fill();
+      }
+      x.save();
+      outline(-2);
+      x.clip();
+      const lr = rng(w.seed);
+      if (frozen) {
+        // (the cracks: jagged lines out from points on the ice; the snow drifted over it in patches)
+        x.strokeStyle = LANDS.crack;
+        x.lineWidth = 1;
+        for (let k = 0; k < 60; k++) {
+          let a = lr() * Math.PI * 2;
+          let [cx, cy] = [w.x + (lr() - 0.5) * w.r * 1.8, w.y + (lr() - 0.5) * w.r * 1.8];
+          x.beginPath();
+          x.moveTo(cx, cy);
+          for (let s = 0; s < 6; s++) {
+            a += (lr() - 0.5) * 1.2;
+            cx += Math.cos(a) * (14 + lr() * 26);
+            cy += Math.sin(a) * (14 + lr() * 26);
+            x.lineTo(cx, cy);
+          }
+          x.stroke();
+        }
+        x.fillStyle = LANDS.ice[2];
+        for (let k = 0; k < 40; k++) {
+          x.beginPath();
+          x.ellipse(w.x + (lr() - 0.5) * w.r * 1.8, w.y + (lr() - 0.5) * w.r * 1.8, 10 + lr() * 40, 4 + lr() * 12, lr() * Math.PI, 0, Math.PI * 2);
+          x.fill();
+        }
+      } else {
+        x.fillStyle = LANDS.ripple;
+        for (let k = 0; k < 220; k++) x.fillRect(Math.round(w.x + (lr() - 0.5) * w.r * 2), Math.round(w.y + (lr() - 0.5) * w.r * 2), 3 + Math.floor(lr() * 4), 1);
+      }
+      x.restore();
+    } else {
+      // the sea: a beach along the shore, foam where the waves break on it, then the shallows and deeper water out from it
+      const shoreLine = (out: number) => {
+        x.beginPath();
+        x.moveTo(-T, H * T + T);
+        for (let px = -T; px <= W * T + T; px += 8) x.lineTo(px, w.shore(px) + out + Math.sin(px / 37) * 3);
+        x.lineTo(W * T + T, H * T + T);
+        x.closePath();
+      };
+      x.fillStyle = LANDS.beach;
+      shoreLine(-22);
+      x.fill();
+      x.fillStyle = LANDS.foam;
+      shoreLine(-3);
+      x.fill();
+      RIVIERA_LOOK.sea.forEach((c, k) => {
+        x.fillStyle = c;
+        shoreLine(k * 46);
+        x.fill();
+      });
+      x.fillStyle = LANDS.foam;
+      const sr = rng(5);
+      for (let px = 0; px < W * T; px += 6) if (sr() < 0.5) x.fillRect(px, Math.round(w.shore(px) + 6 + sr() * 20), 4, 1);
     }
   }
   const pts = track.samples;
@@ -346,6 +628,122 @@ function paint(circuit: Circuit): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * The land past the map's edge (circuit.beyond): a grid of its heights out to LAND.beyond px each side, coloured by
+ * vertex (the ground's colour; its water's; rock where it's steep, snow up high), its inner edge on the map's own
+ * edge so the two meet without a seam (nothing of it inside the map).
+ */
+/** The ground past the treeline, as a tile that repeats: for the land past the map's edge (its size, px, and its texture). */
+function farGround(circuit: Circuit, base: THREE.Color): { size: number; texture: THREE.Texture; average: THREE.Color } {
+  const { layout } = circuit;
+  const land = layout.land;
+  const vines = land?.ground === 'vines';
+  const size = vines ? VINES.plot : 256;
+  const [c, x] = canvas(size, size);
+  const r = rng(91);
+  x.fillStyle = `#${base.getHexString()}`;
+  x.fillRect(0, 0, size, size);
+  const dots = land?.ground === 'heather' ? LANDS.heatherDot : land?.ground === 'salt' ? [LANDS.saltShade] : vines ? [LANDS.vineyardDot] : layout.desert ? [DESERT.ripple, DESERT.speck] : layout.snow ? SNOWFIELD.snowDot : layout.dirt ? DIRT.groundDot : layout.forest ? ['#3a5a2a', '#5a4a2e'] : MOUNTAIN.meadowDot;
+  for (let k = 0; k < (size * size) / 64; k++) {
+    x.fillStyle = dots[Math.floor(r() * dots.length)];
+    x.fillRect(Math.floor(r() * size), Math.floor(r() * size), 2, 1);
+  }
+  if (vines) {
+    x.lineWidth = 4;
+    x.setLineDash([4, 2]);
+    x.strokeStyle = LANDS.vines[0];
+    x.beginPath();
+    for (let k = 10; k < size - 6; k += 9) {
+      x.moveTo(10, k);
+      x.lineTo(size - 8, k);
+    }
+    x.stroke();
+  }
+  if (land?.ground === 'salt') {
+    x.strokeStyle = LANDS.saltCrack;
+    x.lineWidth = 1;
+    x.beginPath();
+    for (let k = 0; k < 40; k++) {
+      const [a, b] = [r() * size, r() * size];
+      x.moveTo(a, b);
+      x.lineTo(a + (r() - 0.5) * 60, b + (r() - 0.5) * 60);
+    }
+    x.stroke();
+  }
+  // (its colour on average, in the light's terms: what the water's and the rock's colours are reckoned against)
+  const px = x.getImageData(0, 0, size, size).data;
+  const sum = [0, 0, 0];
+  for (let k = 0; k < px.length; k += 4) for (let ch = 0; ch < 3; ch++) sum[ch] += px[k + ch];
+  const n = px.length / 4;
+  const average = new THREE.Color().setRGB(sum[0] / n / 255, sum[1] / n / 255, sum[2] / n / 255, THREE.SRGBColorSpace);
+  const texture = pixelTexture(c);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return { size, texture, average };
+}
+
+function buildSkirt(circuit: Circuit, base: THREE.Color, tint: THREE.Color): THREE.Mesh {
+  const far = farGround(circuit, base);
+  const beyond = circuit.beyond!;
+  const { width: W, height: H, layout } = circuit;
+  const MW = W * T;
+  const MH = H * T;
+  const step = 64;
+  const axis = (size: number) => {
+    const out: number[] = [];
+    for (let v = -LAND.beyond; v < 0; v += step) out.push(v);
+    for (let v = 0; v < size; v += step) out.push(v);
+    out.push(size);
+    for (let v = size + step; v <= size + LAND.beyond; v += step) out.push(v);
+    return out;
+  };
+  const xs = axis(MW);
+  const ys = axis(MH);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const uv: number[] = [];
+  const c = new THREE.Color();
+  const water = new THREE.Color(layout.land?.frozen ? LANDS.ice[0] : circuit.waters?.some((w) => w.kind === 'sea') ? RIVIERA_LOOK.sea[2] : LANDS.water[0]);
+  const rock = new THREE.Color(layout.land?.shape === 'mesas' ? LANDS.canyonRock : MOUNTAIN.rock);
+  const snow = new THREE.Color(MOUNTAIN.snow);
+  const roadRise = layout.elevation.map(([, h]) => h).sort((a, b) => a - b);
+  const snowLine = Math.max(SNOW_LINE, (roadRise[Math.floor(roadRise.length / 2)] ?? 0) + (layout.land?.relief ?? 0) * 0.45);
+  for (const y of ys) {
+    for (const x of xs) {
+      const h = beyond.height(x, y);
+      pos.push(x, h, y);
+      uv.push(x / far.size, -y / far.size);
+      const steep = Math.hypot(beyond.height(x + 8, y) - h, beyond.height(x, y + 8) - h) / 8;
+      if (beyond.water(x, y)) c.copy(water);
+      else if ((layout.mountain || layout.snow) && h > snowLine) c.copy(snow);
+      else if (steep > ROCK_STEEP && !layout.snow) c.copy(rock);
+      else c.setRGB(1, 1, 1);
+      // (the ground's own texture shows as it is; the rest, its colour over the texture's average)
+      if (c.r !== 1 || c.g !== 1 || c.b !== 1) col.push(c.r / far.average.r, c.g / far.average.g, c.b / far.average.b);
+      else col.push(1, 1, 1);
+    }
+  }
+  const idx: number[] = [];
+  const nx = xs.length;
+  for (let j = 0; j + 1 < ys.length; j++) {
+    for (let i = 0; i + 1 < nx; i++) {
+      // (none inside the map: its own ground's there)
+      const [cx, cy] = [(xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2];
+      if (cx > 0 && cy > 0 && cx < MW && cy < MH) continue;
+      const a = j * nx + i;
+      idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, color: tint, map: far.texture }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** The stage in `weather`: its sky and light, and the ground darker when it's wet. */
 export function createCircuitScene(circuit: Circuit, weather: Weather = DRY, stageName = ''): CircuitScene {
   const scene = new THREE.Scene();
@@ -363,11 +761,22 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY, sta
   ground.position.set((W * T) / 2, 0, (H * T) / 2);
   ground.receiveShadow = true;
   const riviera = circuit.layout.riviera;
-  const outerColor = new THREE.Color(riviera ? RIVIERA_LOOK.deep : circuit.layout.forest ? FOREST_FLOOR : circuit.layout.desert ? DESERT.sand : circuit.layout.snow ? SNOWFIELD.snow : circuit.layout.dirt ? DIRT.ground : circuit.layout.mountain ? MOUNTAIN.meadow : 0x4b9444);
+  // (the ground past the treeline, as the tiles paint it: a dirt stage's earth before its forest's floor)
+  const outerColor = new THREE.Color(riviera ? RIVIERA_LOOK.deep : circuit.layout.desert ? DESERT.sand : circuit.layout.snow ? SNOWFIELD.snow : circuit.layout.dirt ? DIRT.ground : circuit.layout.forest ? FOREST_FLOOR : circuit.layout.mountain ? MOUNTAIN.meadow : 0x4b9444);
+  // (the land's own ground, past the treeline: a vineyard's earth, a salt pan, a moor, a canyon's red sand)
+  const ground0 = circuit.layout.land?.ground;
+  const own = ground0 === 'vines' ? LANDS.vineyard : ground0 === 'salt' ? LANDS.salt : ground0 === 'heather' ? LANDS.heather : circuit.layout.land?.shape === 'mesas' ? LANDS.canyonSand : undefined;
+  if (own) outerColor.set(own);
+  // (the land past the map's edge has the ground's colour; out past that, by the sea, the sea's)
+  const landBase = outerColor.clone();
+  if (circuit.waters?.some((w) => w.kind === 'sea')) outerColor.set(RIVIERA_LOOK.deep);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: outerColor.clone().multiply(tint) }));
-  outer.position.set((W * T) / 2, -1, (H * T) / 2);
+  outer.position.set((W * T) / 2, (circuit.beyond?.level ?? 0) - 1, (H * T) / 2);
   outer.receiveShadow = true;
   scene.add(ground, outer);
+  // (the land going on past the map's edge: its hills and its water, without the map's texture)
+  const skirt = circuit.beyond ? buildSkirt(circuit, landBase, tint) : undefined;
+  if (skirt) scene.add(skirt);
   // (the Riviera: the sea all round past the map, and north of the shore the land going on)
   const landColor = new THREE.Color(RIVIERA_LOOK.maquis);
   let land: THREE.Mesh | undefined;
@@ -389,7 +798,8 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY, sta
   const dressing = buildDressing(circuit, stageName);
   const crowd = buildSpectators(circuit);
   const tunnels = buildTunnels(circuit);
-  scene.add(dressing.group, crowd.group, tunnels.group);
+  const landmarks = buildLandmarks(circuit);
+  scene.add(dressing.group, crowd.group, tunnels.group, landmarks.group);
   let lastT: number | undefined;
 
   return {
@@ -397,6 +807,7 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY, sta
     ...light,
     animate: (t, cars = []) => {
       camels?.animate(t);
+      landmarks.animate(t);
       crowd.animate(t, lastT === undefined ? 0 : t - lastT, cars);
       tunnels.animate(lastT === undefined ? 0 : t - lastT, cars);
       lastT = t;
@@ -406,6 +817,7 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY, sta
       (ground.material as THREE.MeshLambertMaterial).color.setHex(t);
       (outer.material as THREE.MeshLambertMaterial).color.copy(outerColor).multiply(new THREE.Color(t));
       if (land) (land.material as THREE.MeshLambertMaterial).color.copy(landColor).multiply(new THREE.Color(t));
+      if (skirt) (skirt.material as THREE.MeshLambertMaterial).color.setHex(t);
     },
   };
 }

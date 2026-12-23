@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { HALF_WIDTH, ROADSIDE, RUNOFF, buildCircuit, edgeTiles, type Circuit } from '../src/f1/circuit';
+import { HALF_WIDTH, ROADSIDE, RUNOFF, buildCircuit, edgeTiles, heightAt, type Circuit } from '../src/f1/circuit';
 import { carClass } from '../src/engine/driving';
 import { groundAt } from '../src/engine/sim';
 import { lineCornerSpeed, lineDecel } from '../src/f1/racing';
-import { EDGE, FOREST, HIDES, MOUNTAIN, PALMS, roadsideOf, treesOf, type Tree } from '../src/f1/forest3d';
+import { EDGE, FOREST, HIDES, MOUNTAIN, PALMS, roadsideOf, treeLineOf, treesOf, type Tree } from '../src/f1/forest3d';
 import { STAGE_SPECS, stageById } from '../src/f1/stages';
 
 const f1 = carClass('f1');
@@ -117,7 +117,9 @@ describe('the mountains', () => {
     const rocks = all.filter((t) => t.kind === 'rock');
     expect(spruces.length).toBeGreaterThan(500);
     expect(rocks.length).toBeGreaterThan(100);
-    for (const t of spruces) expect(groundAt(c.grid, t.x, t.y).h).toBeLessThanOrEqual(MOUNTAIN.treeLine);
+    // (the tree line: over the road's own middle height, where the land rises round it)
+    for (const t of spruces) expect(heightAt(c, t.x, t.y)).toBeLessThanOrEqual(treeLineOf(c));
+    expect(treeLineOf(c)).toBeGreaterThanOrEqual(MOUNTAIN.treeLine);
     for (const t of rocks) expect(t.h).toBeLessThanOrEqual(MOUNTAIN.rockSize[0] + MOUNTAIN.rockSize[1]);
     expect(all.some((t) => t.kind === 'palm' || t.kind === 'broadleaf')).toBe(false);
   }, 30_000);

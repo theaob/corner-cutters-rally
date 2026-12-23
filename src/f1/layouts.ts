@@ -4,6 +4,7 @@
 // their seeds (stages.ts).
 
 import type { Pt } from './racing';
+import type { Land } from './landscape';
 import type { Riviera } from './riviera';
 import { stageById } from './stages';
 
@@ -35,6 +36,8 @@ export interface CircuitLayout {
   mountain?: boolean;
   /** on the Riviera (riviera.ts): a mountainside falling south into the sea, the road a ledge cut into it, its shore here */
   riviera?: Riviera;
+  /** the land past the treeline (landscape.ts): its hills, and the landmark the stage is named for */
+  land?: Land;
   /** tunnels (the Riviera's): the road through the rock from `from` px along it to `to`, roofed over, its walls close in */
   tunnels?: { from: number; to: number }[];
   /**
