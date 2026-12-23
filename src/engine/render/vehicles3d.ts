@@ -35,6 +35,8 @@ export interface CarLook {
   model?: CarModel;
   /** the extra floodlights some cars carry on a night or evening rally (off by day) */
   floodlights?: boolean;
+  /** the headlamps are on (a damp or wet stage, and always with the floodlights): pop-up ones stand up */
+  headlights?: boolean;
 }
 
 /**
@@ -111,8 +113,10 @@ function knobs(wr: number, ww: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < OFF_ROAD.blocks; k++) {
     const a = (k / OFF_ROAD.blocks) * Math.PI * 2;
-    const r = wr + OFF_ROAD.proud / 2;
-    const block = new THREE.BoxGeometry(ww * 0.42, OFF_ROAD.proud, ((Math.PI * 2 * wr) / OFF_ROAD.blocks) * 0.55);
+    // (rooted well inside the tyre, so a block by its rounded shoulder doesn't float clear of it)
+    const root = 0.5;
+    const r = wr + (OFF_ROAD.proud - root) / 2;
+    const block = new THREE.BoxGeometry(ww * 0.42, OFF_ROAD.proud + root, ((Math.PI * 2 * wr) / OFF_ROAD.blocks) * 0.55);
     // (round to its place on the tread, and to one side or the other, in turn)
     block.translate((k % 2 === 0 ? -1 : 1) * ww * 0.24, r, 0);
     block.rotateX(a);
@@ -135,7 +139,7 @@ function marked(g: THREE.BufferGeometry, mark: number): THREE.BufferGeometry {
  * shoulders, and on its outer face the rim, five round holes in it and a centre nut (the rim's vertices marked 2, the
  * rest rubber). The rim (its nut too) stands no prouder of the tyre than it did, so it shows past a body flush with the tyres and stays inside the arches.
  */
-function tyreGeometry(wr: number, ww: number, side: number): THREE.BufferGeometry {
+function tyreGeometry(wr: number, ww: number, side: number, spokes?: number): THREE.BufferGeometry {
   const h = ww / 2;
   const shoulder = Math.min(0.5, wr * 0.22, h * 0.45);
   const rimR = wr * 0.62;
@@ -149,8 +153,15 @@ function tyreGeometry(wr: number, ww: number, side: number): THREE.BufferGeometr
   const inner = new THREE.CircleGeometry(rimR, TYRE_SIDES).rotateY(-Math.PI / 2).translate(-h, 0, 0);
   // the rim: a disc filling the tyre's middle, its face just proud of the tyre, five holes in it and the nut
   const rim = new THREE.CylinderGeometry(rimR, rimR, 0.3, TYRE_SIDES).rotateZ(Math.PI / 2).translate(h - 0.1, 0, 0);
-  const parts = [marked(tyre, 0), marked(inner, 0), marked(rim, 2)];
-  for (let i = 0; i < 5; i++) {
+  const parts = [marked(tyre, 0), marked(inner, 0), marked(rim, spokes ? 0 : 2)];
+  // (a spoked rim: dark behind, its outer ring, its spokes and its hub in the rim's colour)
+  if (spokes) {
+    const face = (g: THREE.BufferGeometry, out: number) => parts.push(marked(g.rotateY(Math.PI / 2).translate(h + out, 0, 0), 2));
+    face(new THREE.RingGeometry(rimR * 0.84, rimR, TYRE_SIDES), 0.07);
+    face(new THREE.CircleGeometry(rimR * 0.36, 16), 0.07);
+    for (let i = 0; i < spokes; i++) face(new THREE.PlaneGeometry(rimR * 0.2, rimR * 0.6).translate(0, rimR * 0.58, 0).rotateZ((i / spokes) * Math.PI * 2), 0.07);
+  }
+  if (!spokes) for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
     const hole = new THREE.CircleGeometry(rimR * 0.2, 8).rotateY(Math.PI / 2);
     parts.push(marked(hole.translate(h + 0.07, Math.sin(a) * rimR * 0.56, Math.cos(a) * rimR * 0.56), 0));
@@ -274,6 +285,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
     nose,
     noseZ,
     floodlights: !!look.floodlights,
+    headlights: !!(look.headlights || look.floodlights),
   };
   const spec = BODIES[look.model ?? 'apex'](kit);
 
@@ -290,7 +302,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
     for (const x of [-half, half]) {
       // (each wheel a part of its own, centred on its hub)
       const hub = part(z, x, wr);
-      hub.add(new THREE.Mesh(tyreGeometry(wr, ww, Math.sign(x)), wheelMat));
+      hub.add(new THREE.Mesh(tyreGeometry(wr, ww, Math.sign(x), spec.wheel.spokes), wheelMat));
       // (off-road: the knobbly tread, its blocks staggered side to side round the tyre)
       if (tread) hub.add(new THREE.Mesh(knobs(wr, ww), tread));
       wheels.push(hub);
@@ -305,13 +317,15 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
 
   // the tail lights: a lamp at each corner of the tail, dark red glass; over each, its brake light, bright red
   // (unlit, so it glows; the bloom picks it up), shown as the car slows
-  const { z: back, y: tailY, x: tailX, w: tailW, h: tailH } = spec.tail;
+  const { z: back, y: tailY, x: tailX, w: tailW, h: tailH, round: tailRound } = spec.tail;
   const tailGlass = lambert({ color: 0x5a1416 });
   const lit = new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false });
   const brakeLights = new THREE.Group();
   for (const x of [-tailX, tailX]) {
-    box(tailW, tailH, 0.6, tailY, back, kit.all(tailGlass), car, x);
-    const glow = new THREE.Mesh(new THREE.BoxGeometry(tailW + 0.2, tailH + 0.2, 0.4), lit);
+    const disc = (r: number, l: number) => new THREE.CylinderGeometry(r, r, l, 20).rotateX(Math.PI / 2);
+    if (tailRound) kit.add(disc(tailW / 2, 0.6).translate(x, tailY, back), [tailGlass, tailGlass, tailGlass]);
+    else box(tailW, tailH, 0.6, tailY, back, kit.all(tailGlass), car, x);
+    const glow = new THREE.Mesh(tailRound ? disc(tailW / 2 + 0.1, 0.4) : new THREE.BoxGeometry(tailW + 0.2, tailH + 0.2, 0.4), lit);
     glow.position.set(x, tailY, back + 0.25);
     brakeLights.add(glow);
   }

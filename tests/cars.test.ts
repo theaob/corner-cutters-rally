@@ -146,3 +146,16 @@ describe('night floodlights', () => {
     expect(size(true)).toBeGreaterThan(size(false));
   });
 });
+
+describe('pop-up headlamps', () => {
+  /** the height of a car's nose part, its headlamps on or off */
+  const noseTop = (model: 'stiletto' | 'corsaro', look: { headlights?: boolean; floodlights?: boolean }) => {
+    const car = createCarMesh('f1', { body: '#f3f2ec', model, ...look }, false);
+    return new THREE.Box3().setFromObject(car.userData.parts.nose).max.y;
+  };
+  it.each(['stiletto', 'corsaro'] as const)('%s: stand up with the lights on, and fold away with them off', (model) => {
+    const folded = noseTop(model, {});
+    expect(noseTop(model, { headlights: true })).toBeGreaterThan(folded + 1.8);
+    expect(noseTop(model, { floodlights: true })).toBeGreaterThan(folded + 1.8);
+  });
+});
