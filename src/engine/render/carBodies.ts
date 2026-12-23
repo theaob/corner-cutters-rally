@@ -66,6 +66,8 @@ export interface BodySpec {
   tail: { z: number; y: number; x: number; w: number; h: number };
   /** where the exhaust comes out (its flames pop from there): low at the tail, off to one side when unset */
   exhaust?: { x: number; y: number; z: number };
+  /** the mud flaps hung behind the front and the rear wheels, as wide as the tyres (none when unset) */
+  flaps?: [THREE.Material, THREE.Material];
 }
 
 /** `g` (a box, its middle at 0) with its top edges lowered and drawn in (Slant), its faces' shading made to match. */
@@ -200,9 +202,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     for (const x of [-2.9, 2.9]) k.box(0.5, 1.6, 0.6, 2.9, back + 0.55, k.all(k.chrome), undefined, x);
     k.box(3.6, 1.1, 0.15, 3.6, back + 0.05, k.all(white));
     k.box(1.6, 0.3, 0.3, 5, back + 0.1, k.all(k.chrome));
-    // mud flaps behind the wheels
-    for (const z of [-4.2, 10.2]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.6, 0.2, 1.3, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-7.3, 7.3],
       wheel: { radius: 2.4, width: 2.2, half: w / 2 - 0.75, rim: '#a7adb5' },
       tail: { z: back + 0.05, y: 4.6, x: w / 2 - 0.9, w: 0.9, h: 1.7 },
@@ -222,9 +223,18 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     const black = k.paint(0x16171b);
     const matt = k.paint(0x1d1e22);
     const white = k.paint(0xf1efe6);
+    // the wheels in round openings cut into the sides, each lined dark as a wheel well
+    const axles = [-8.4, 7.6];
+    const hubY = 2.1;
+    const R = 2.55;
+    const a = Math.asin((hubY - 1.4) / R);
     // the body: low and crisp, a flat bonnet falling a little to the grille, a flat boot, square ends
     k.add(profile((s) => {
       s.moveTo(front + 0.4, 1.4);
+      for (const z of axles) {
+        s.lineTo(z - R * Math.cos(a), 1.4);
+        s.absarc(z, hubY, R, Math.PI + a, -a, true);
+      }
       s.lineTo(back - 0.4, 1.4);
       s.lineTo(back, 2.2);
       s.lineTo(back, 4.6);
@@ -234,7 +244,15 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
       s.lineTo(front + 0.5, 4.65);
       s.lineTo(front, 4.3);
       s.lineTo(front, 2.2);
-    }, w, 0.35, 2), [k.pods, k.body]);
+    }, w, 0.35, 20), [k.pods, k.body]);
+    for (const z of axles) {
+      k.add(profile((s) => {
+        s.moveTo(z + R * Math.cos(a), 1.4);
+        s.absarc(z, hubY, R, -a, Math.PI + a, false);
+        s.lineTo(z - (R - 0.12) * Math.cos(a), 1.4);
+        s.absarc(z, hubY, R - 0.12, Math.PI + a, -a, true);
+      }, w - 0.4, 0, 20), [black, black]);
+    }
     // the bonnet: matt black, with its two leather straps at the front
     k.add(profile((s) => {
       s.moveTo(front + 0.5, 4.65);
@@ -302,10 +320,9 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     // the tail: no bumper, the number plate, the boot lock
     k.box(3.4, 1, 0.12, 3.2, back + 0.05, k.all(white));
     k.box(0.5, 0.3, 0.2, 4.1, back + 0.08, k.all(k.chrome));
-    // mud flaps behind the wheels
-    for (const z of [-5.6, 10.2]) for (const x of [-(w / 2 - 1), w / 2 - 1]) k.box(1.8, 1.5, 0.2, 1.2, z, k.all(black), undefined, x);
     return {
-      axles: [-8.4, 7.6],
+      flaps: [black, black],
+      axles: [axles[0], axles[1]],
       wheel: { radius: 2.1, width: 2.1, half: w / 2 - 1.25, rim: '#c4c8ce' },
       tail: { z: back + 0.05, y: 4.1, x: w / 2 - 1.3, w: 2, h: 0.9 },
     };
@@ -407,9 +424,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     // the tail: a black panel across it, the number plate
     k.box(w - 2.4, 1.3, 0.15, 3, back + 0.03, k.all(black));
     k.box(3.2, 0.9, 0.12, 3, back + 0.12, k.all(white));
-    // mud flaps behind the wheels
-    for (const z of [-4.8, 11.4]) for (const x of [-(w / 2 - 1), w / 2 - 1]) k.box(1.8, 1.4, 0.2, 1.1, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-8.3, 8],
       wheel: { radius: 2.1, width: 2.3, half: w / 2 - 0.8, rim: '#c4c8ce' },
       tail: { z: back + 0.08, y: 3.9, x: w / 2 - 1.6, w: 1.4, h: 1 },
@@ -541,9 +557,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     // the tail: a slim black bumper, the number plate
     k.box(w + 0.2, 0.6, 0.6, 2, back + 0.2, k.all(black));
     k.box(3.2, 0.9, 0.12, 3.2, back + 0.08, k.all(white));
-    // mud flaps behind the wheels
-    for (const z of [-4.9, 11.6]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.6, 0.2, 1.3, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-8.6, 7.9],
       wheel: { radius: 2.1, width: 2.4, half: w / 2 - 0.75, rim: '#c4c8ce' },
       tail: { z: back + 0.05, y: 3.6, x: w / 2 - 1.3, w: 1.8, h: 1.2 },
@@ -714,9 +729,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     // the tail: a black panel, the number plate
     k.box(w - 1.6, 1.6, 0.12, 3.8, back + 0.03, k.all(black));
     k.box(3, 0.9, 0.12, 2.3, back + 0.06, k.all(white));
-    // mud flaps behind the wheels
-    for (const z of [-4, 11]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.5, 0.2, 1.2, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-7.6, 7.4],
       wheel: { radius: 2.15, width: 2.6, half: w / 2 - 0.85, rim: '#e8b21a' },
       tail: { z: back + 0.1, y: 4.5, x: w / 2 - 1.5, w: 1.5, h: 1.1 },
@@ -878,9 +892,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w + 0.2, 0.6, 0.6, 2.2, back + 0.2, k.all(black));
     k.box(3, 0.9, 0.12, 3.1, back + 0.1, k.all(white));
     for (const x of [-(w / 2 - 1.5), w / 2 - 1.5]) k.box(2.4, 1.3, 0.15, 4.2, back + 0.06, k.all(red), undefined, x);
-    // mud flaps behind the wheels
-    for (const z of [-5.1, 11.9]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.6, 0.2, 1.3, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-8.9, 8.3],
       wheel: { radius: 2.2, width: 2.6, half: w / 2 - 0.85, rim: '#d8a628' },
       tail: { z: back + 0.12, y: 4.2, x: w / 2 - 1.5, w: 2.2, h: 1.1 },
@@ -1026,9 +1039,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     for (const x of [-(w / 2 - 1.6), w / 2 - 1.6]) k.box(2.4, 1.1, 0.15, 4.4, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 0.7, 0.6, 2.3, back + 0.2, k.all(black));
     k.box(3, 0.9, 0.12, 3.3, back + 0.1, k.all(white));
-    // mud flaps behind the wheels
-    for (const z of [-5.3, 12]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.6, 0.2, 1.3, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [-9.2, 8.2],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 0.85, rim: '#f0f0ee' },
       tail: { z: back + 0.1, y: 4.4, x: w / 2 - 1.6, w: 2.2, h: 1 },
@@ -1178,8 +1190,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(2.8, 0.8, 0.1, 2.9, back + 0.05, k.all(black));
     for (const x of [0.9, 1.5]) k.add(drum(0.25, 0.8, 'z', x, 1.75, back + 0.1, 8), [k.chrome, k.chrome, k.dark]);
     const flap = k.paint(0xd8cfae);
-    for (const z of [-3.8, 12.7]) for (const x of [-(w / 2 - 0.9), w / 2 - 0.9]) k.box(1.8, 1.5, 0.2, 1.2, z, k.all(flap), undefined, x);
     return {
+      flaps: [flap, flap],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.2, width: 2.7, half: w / 2 - 1.2, rim: '#c9ccd1' },
       tail: { z: back + 0.1, y: 4.5, x: w / 2 - 1.3, w: 1.5, h: 1.5 },
@@ -1380,12 +1392,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 0.4, 0.9, 0.1, 5.1, back + 0.03, k.all(yellow));
     k.box(w - 3, 0.9, 0.1, 3.3, back + 0.03, k.all(mesh));
     k.box(w + 0.2, 0.6, 0.6, 2.1, back + 0.2, k.all(yellow));
-    // mud flaps behind the wheels: yellow at the front, black at the back
-    for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) {
-      k.box(1.8, 1.5, 0.2, 1.2, -3.1, k.all(yellow), undefined, x);
-      k.box(1.8, 1.5, 0.2, 1.2, 11.9, k.all(black), undefined, x);
-    }
     return {
+      flaps: [yellow, black],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.2, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 6.35, x: w / 2 - 0.7, w: 0.9, h: 1.7 },
@@ -1564,9 +1572,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 1, 1.1, 0.12, 4.6, back + 0.03, k.all(black));
     for (const x of [-(w / 2 - 1.4), w / 2 - 1.4]) k.box(2.4, 1.1, 0.15, 4.6, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 1, 0.6, 2.2, back + 0.2, k.all(k.body));
-    // red mud flaps behind the wheels
-    for (const z of [-3.6, 11.5]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(red), undefined, x);
     return {
+      flaps: [red, red],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.2, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.6, x: w / 2 - 1.4, w: 2.2, h: 1 },
@@ -1735,9 +1742,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     }
     k.box(w + 0.2, 0.9, 0.5, 2.1, back + 0.15, k.all(black));
     for (const x of [0.9, 1.7]) k.add(drum(0.35, 0.8, 'z', x, 1.75, back + 0.3, 10), [black, black, black]);
-    // mud flaps behind the wheels
-    for (const z of [-4.2, 12.1]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(blue), undefined, x);
     return {
+      flaps: [blue, blue],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.55, rim: '#c9ccd1' },
       tail: { z: back + 0.1, y: 5.3, x: w / 2 - 1.5, w: 2.2, h: 1 },
@@ -1904,9 +1910,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 1, 1.2, 0.12, 4.8, back + 0.03, k.all(black));
     for (const x of [-(w / 2 - 1.5), w / 2 - 1.5]) k.box(2.6, 1.2, 0.15, 4.8, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 1.1, 0.6, 2.3, back + 0.2, k.all(k.body));
-    // red mud flaps behind the wheels
-    for (const z of [-3.6, 11.65]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(red), undefined, x);
     return {
+      flaps: [red, red],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.3, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.8, x: w / 2 - 1.5, w: 2.4, h: 1.1 },
@@ -2104,9 +2109,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w / 2 - 1, 0.9, 0.1, 3.65, back + 0.04, k.all(red), undefined, -(w / 4));
     k.box(w / 2 - 1, 0.9, 0.1, 3.65, back + 0.04, k.all(green), undefined, w / 4);
     k.box(w + 0.2, 1.1, 0.5, 2.2, back + 0.15, k.all(k.body));
-    // red mud flaps behind the wheels
-    for (const z of [-4.4, 10.3]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(red), undefined, x);
     return {
+      flaps: [red, red],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.55, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.9, x: w / 2 - 1.8, w: 3, h: 0.7 },
@@ -2338,9 +2342,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 1, 1.1, 0.12, 4.75, back + 0.03, k.all(black));
     for (const x of [-(w / 2 - 1.8), w / 2 - 1.8]) k.box(3.2, 1, 0.15, 4.75, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 1.1, 0.6, 2.3, back + 0.2, k.all(k.body));
-    // white mud flaps behind the wheels
-    for (const z of [-4, 11.2]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(white), undefined, x);
     return {
+      flaps: [white, white],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.3, rim: '#d4a72c' },
       tail: { z: back + 0.1, y: 4.75, x: w / 2 - 1.8, w: 3, h: 0.9 },
@@ -2524,9 +2527,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 1, 1.2, 0.12, 4.9, back + 0.03, k.all(black));
     for (const x of [-(w / 2 - 1.7), w / 2 - 1.7]) k.box(3, 1.1, 0.15, 4.9, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 1.3, 0.6, 2.4, back + 0.2, k.all(k.body));
-    // red mud flaps behind the wheels
-    for (const z of [-3.8, 11.3]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(red), undefined, x);
     return {
+      flaps: [red, red],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.3, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.9, x: w / 2 - 1.7, w: 2.8, h: 1 },
@@ -2707,9 +2709,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.box(w - 1, 1, 0.12, 4.8, back + 0.03, k.all(black));
     for (const x of [-(w / 2 - 1.2), w / 2 - 1.2]) k.box(1.6, 1.8, 0.15, 4.8, back + 0.06, k.all(red), undefined, x);
     k.box(w + 0.2, 1.2, 0.6, 2.4, back + 0.2, k.all(k.body));
-    // blue mud flaps behind the wheels
-    for (const z of [-3.3, 10.05]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(blue), undefined, x);
     return {
+      flaps: [blue, blue],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.3, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.8, x: w / 2 - 1.2, w: 1.4, h: 1.6 },
@@ -2984,9 +2985,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
       }, 1).translate(side * (w / 2 - 0.85), 0, 0), [red, red]);
     }
     slab(-w / 2, w / 2, back - 2, back + 0.5, 1.4, 3, 1.2, blue);
-    // black mud flaps behind the wheels
-    for (const z of [-3.7, 10.45]) for (const x of [-(w / 2 - 1.1), w / 2 - 1.1]) k.box(1.8, 1.6, 0.2, 1.2, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.6, half: w / 2 - 1.5, rim: '#f4f4f0' },
       tail: { z: back + 0.1, y: 4.85, x: w / 2 - 1, w: 1.4, h: 1.7 },
@@ -3280,9 +3280,8 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     }
     k.box(w - 4.2, 1.5, 0.25, 2.35, back + 0.1, k.all(black));
     for (let i = 0; i < 7; i++) k.box(0.12, 0.9, 1.4, 1.3, back + 0.2, k.all(black), undefined, -3.6 + i * 1.2);
-    // black mud flaps behind the wheels
-    for (const z of [-3.5, 9.3]) for (const x of [-(w / 2 - 1.2), w / 2 - 1.2]) k.box(1.8, 1.4, 0.2, 1.1, z, k.all(black), undefined, x);
     return {
+      flaps: [black, black],
       axles: [axles[0], axles[1]],
       wheel: { radius: 2.25, width: 2.7, half: w / 2 - 1.55, rim: '#3a3d42' },
       tail: { z: back + 0.13, y: 5.75, x: w / 2 - 1.7, w: 2.2, h: 0.45 },
