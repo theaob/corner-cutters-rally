@@ -108,7 +108,7 @@ export function flank(h: Hull, z: number, y: number): number {
 }
 
 /** The hull's lower edge at `z`: its sill, or the wheel opening over it. */
-function edge(h: Hull, z: number): number {
+export function edge(h: Hull, z: number): number {
   let y = h.sill(z);
   for (const a of h.axles) {
     const d = Math.abs(z - a);
@@ -254,14 +254,41 @@ export function onSide(h: Hull, z0: number, z1: number, low: Fn, high: Fn, out =
   }));
 }
 
+/** A round number plate on both flanks, `r` px in radius, its middle at (z, y), `out` px proud. */
+export function roundel(h: Hull, z: number, y: number, r: number, out = 0.04): THREE.BufferGeometry {
+  const bow = (at: number) => Math.sqrt(Math.max(0, r * r - (at - z) ** 2));
+  return onSide(h, z - r, z + r, (at) => y - bow(at), (at) => y + bow(at), out, 32);
+}
+
+/** A plate standing across the car, facing along it: a rectangle from `y0` to `y1`, `half` px to each side, its corners
+ * rounded by `r`, `depth` px thick from `z` back. */
+export function plate(half: number, y0: number, y1: number, r: number, depth: number, z: number): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-half + r, y0);
+  s.lineTo(half - r, y0);
+  s.quadraticCurveTo(half, y0, half, y0 + r);
+  s.lineTo(half, y1 - r);
+  s.quadraticCurveTo(half, y1, half - r, y1);
+  s.lineTo(-half + r, y1);
+  s.quadraticCurveTo(-half, y1, -half, y1 - r);
+  s.lineTo(-half, y0 + r);
+  s.quadraticCurveTo(-half, y0, -half + r, y0);
+  return joined([new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z)]);
+}
+
+/** A round lamp's glass, `r` px in radius, domed forward from (x, y, z). */
+export function lens(r: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  return joined([new THREE.SphereGeometry(r, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.3, 1).rotateX(-Math.PI / 2).translate(x, y, z)]);
+}
+
 /** Paint on the top: the strip between `x0(z)` and `x1(z)` from `z0` to `z1`, `out` px proud. */
-export function onDeck(h: Hull, z0: number, z1: number, x0: Fn, x1: Fn, out = 0.03, steps = 16): THREE.BufferGeometry {
+export function onDeck(h: Hull, z0: number, z1: number, x0: Fn, x1: Fn, out = 0.03, steps = 16, across = 8): THREE.BufferGeometry {
   const rows: P3[][] = [];
   for (let i = 0; i <= steps; i++) {
     const z = z0 + ((z1 - z0) * i) / steps;
     const row: P3[] = [];
-    for (let j = 0; j <= 8; j++) {
-      const x = x0(z) + ((x1(z) - x0(z)) * j) / 8;
+    for (let j = 0; j <= across; j++) {
+      const x = x0(z) + ((x1(z) - x0(z)) * j) / across;
       row.push([x, deckAt(h, x, z) + out, z]);
     }
     rows.push(row);
