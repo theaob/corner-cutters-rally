@@ -317,13 +317,15 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
 
   // the tail lights: a lamp at each corner of the tail, dark red glass; over each, its brake light, bright red
   // (unlit, so it glows; the bloom picks it up), shown as the car slows
-  const { z: back, y: tailY, x: tailX, w: tailW, h: tailH } = spec.tail;
+  const { z: back, y: tailY, x: tailX, w: tailW, h: tailH, round: tailRound } = spec.tail;
   const tailGlass = lambert({ color: 0x5a1416 });
   const lit = new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false });
   const brakeLights = new THREE.Group();
   for (const x of [-tailX, tailX]) {
-    box(tailW, tailH, 0.6, tailY, back, kit.all(tailGlass), car, x);
-    const glow = new THREE.Mesh(new THREE.BoxGeometry(tailW + 0.2, tailH + 0.2, 0.4), lit);
+    const disc = (r: number, l: number) => new THREE.CylinderGeometry(r, r, l, 20).rotateX(Math.PI / 2);
+    if (tailRound) kit.add(disc(tailW / 2, 0.6).translate(x, tailY, back), [tailGlass, tailGlass, tailGlass]);
+    else box(tailW, tailH, 0.6, tailY, back, kit.all(tailGlass), car, x);
+    const glow = new THREE.Mesh(tailRound ? disc(tailW / 2 + 0.1, 0.4) : new THREE.BoxGeometry(tailW + 0.2, tailH + 0.2, 0.4), lit);
     glow.position.set(x, tailY, back + 0.25);
     brakeLights.add(glow);
   }
