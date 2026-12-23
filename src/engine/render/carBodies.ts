@@ -2465,7 +2465,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
   /**
    * ZEFIRO RS, after the broad-shouldered three-door hatch that won two makers' titles running in the mid 2000s: a
    * short blunt nose, big lamps climbing its corners into the wings, a huge trapezoid of a mouth, a tall cabin with an
-   * arching roof, muscles over all four wheels, tall lamps running up beside the hatch, a black wing over it. Its own
+   * arching roof, muscles over all four wheels, tall lamps running up beside the hatch's glass, a black wing over it. Its own
    * paint: a lime nose, green on the doors, blue from there back with light blue lines between, a white cabin; the
    * wing's lip in the driver's colour (yours gold). Built from curved panels, to the real car's proportions.
    */
@@ -2485,7 +2485,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
       front, back, axles, hub: 2.25, arch: 2.75,
       half: curve([[front, 5.2], [-11.4, 5.8], [-9.8, 6.2], [-6.6, 6.2], [-4.6, 5.8], [4.8, 5.8], [7.2, 6.25], [10.6, 6.25], [12.4, 5.85], [back, 5.45]]),
       round: { front: 1.7, back: 1, square: 3.2 },
-      top: curve([[front, 4.35], [front + 0.4, 4.8], [front + 1.6, 5.25], [-8.2, 5.9], [-5.4, 6.3], [4, 6.4], [9, 6.6], [back - 0.7, 6.6], [back, 6.2]]),
+      top: curve([[front, 4.65], [front + 0.4, 5.05], [front + 1.6, 5.4], [-8.2, 5.9], [-5.4, 6.3], [4, 6.4], [9, 6.6], [back - 0.7, 6.6], [back, 6.2]]),
       sill: curve([[front, 1.75], [front + 1, 1.45], [6, 1.45], [back - 1.5, 1.8], [back, 2.1]]),
       shoulder: 0.5,
       crown: 0.16,
@@ -2547,18 +2547,29 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     k.add(joined([line(-3.9), line(3.8)]), [seam]);
     for (const s of [-1, 1]) k.box(0.2, 0.2, 0.8, 5.8, 2.9, k.all(black), undefined, s * (flank(h, 2.9, 5.8) + 0.05));
 
-    // the nose: the big lamps climbing round its corners, a slim dark grille between them
+    // the nose: big keen lamps, short at the grille, tall at the corner, drawn back to a point on the wing: a silver
+    // housing in a black edge, a large round light and a small one in it, an amber indicator in its tail
     const onNose = nosePart(k);
-    const eye = (grow: number, out: number) => {
-      const t = (z: number) => (z - front) / 3.2;
-      const low = (z: number) => 3.62 - grow + t(z) * 0.95;
-      const high = (z: number) => Math.max(low(z), Math.min(nose.top(z) - 0.18, 4.3 + grow + t(z) * 0.62));
-      const from = front + 0.05 - grow * 0.2;
-      return joined([onSide(nose, from, front + 0.5, low, high, out, 40), onSide(nose, front + 0.5, front + 3.1 + grow, low, high, out, 30)]);
+    const low = (d: number) => 3.66 + Math.max(0, d - 1) * 0.68;
+    const high = (d: number) => 4.2 + 0.62 * Math.min(1, d / 0.6) ** 0.6 + Math.max(0, d - 0.6) * 0.1;
+    /** the lamp between `d0` and `d1` px back from the nose's tip, `grow` px bigger all round */
+    const housing = (d0: number, d1: number, grow: number, out: number) => {
+      const y0 = (z: number) => low(z - front) - grow;
+      const y1 = (z: number) => Math.max(y0(z), Math.min(nose.top(z) - 0.1, high(z - front) + grow));
+      const mid = Math.min(d1, 0.5);
+      return joined([
+        ...(d0 < mid ? [onSide(nose, front + d0, front + mid, y0, y1, out, 50)] : []),
+        ...(d1 > mid ? [onSide(nose, front + Math.max(d0, mid), front + d1, y0, y1, out, 40)] : []),
+      ]);
     };
-    onNose(eye(0.12, 0.05), black);
-    onNose(eye(0, 0.09), k.lamp);
-    onNose(plate(1.75, 3.72, 4.2, 0.14, 0.3, front - 0.1), black);
+    onNose(housing(0.02, 3.35, 0.1, 0.05), black);
+    onNose(housing(0.045, 3.1, 0, 0.09), k.paint(0xa3abb5));
+    onNose(housing(1.75, 3.1, -0.06, 0.12), k.paint(0xf29a1a));
+    for (const s of [-1, 1]) for (const [x, y, size] of [[4.28, 4.18, 0.41], [3.3, 3.99, 0.26]]) {
+      onNose(against(nose, -1, s * x, y, drum(size + 0.06, 0.2, 'z', 0, y, -0.06, 24), 0.35), black);
+      onNose(against(nose, -1, s * x, y, lens(size, 0, y, -0.15), 0.35), k.lamp);
+    }
+    onNose(plate(1.8, 3.72, 4.18, 0.14, 0.3, front - 0.1), black);
     // the bumper: a huge trapezoid of a mouth, meshed, a black slot at each corner, a black lip
     const dam: Hull = {
       front: front - 0.6, back: front + 2, axles: [-90, 90], hub: 0, arch: 1,
@@ -2584,7 +2595,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
     // at night, a black pod of four lamps on the front of the bonnet
     if (k.floodlights) {
       onNose(profile((s) => {
-        s.moveTo(front + 0.3, 4.6);
+        s.moveTo(front + 0.3, 4.8);
         s.lineTo(front + 0.3, 6.35);
         s.quadraticCurveTo(front + 1.3, 6.5, front + 3, 5.4);
       }, 7.1, 0.25, 6), black);
@@ -2619,12 +2630,37 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
         s.lineTo(10.1, 10.35);
       }, 0.28, 0.08, 4).translate(x, 0, 0), [black, black]);
     }
-    // the tail: tall lamps up its corners and on up beside the hatch's glass, the plate, a deep bumper, one fat pipe
+    // the tail: the lamps high on its shoulders, running on up the rear pillars beside the glass, narrowing as they
+    // go, two round lights in each; the plate, a deep bumper, one fat pipe
+    const column = (s: number, grow: number, m: THREE.Material) => {
+      const g = profile((o) => {
+        o.moveTo(back + 0.08 - grow, 4.75 - grow);
+        o.lineTo(back + 0.08 - grow, 6.1);
+        o.quadraticCurveTo(back + 0.02 - grow, 6.68, back - 0.9, 6.82 - grow);
+        o.quadraticCurveTo(12.5 - grow, 6.9 - grow, 12.1 - grow, 7.15 - grow);
+        o.lineTo(10.25 - grow * 2, 8.42);
+        o.lineTo(9.9 - grow * 2, 8.1);
+        o.lineTo(back - 2.4, 6);
+        o.lineTo(back - 1, 4.75 - grow);
+      }, 1, 0, 8);
+      // (leaned in with the pillar, bent round the corner)
+      const pos = g.getAttribute('position');
+      for (let n = 0; n < pos.count; n++) {
+        const y = pos.getY(n);
+        const out = 4.98 + grow - Math.max(0, y - 6.1) * 0.35;
+        const wide = 1.3 + 2 * grow - 0.68 * Math.min(1, Math.max(0, (y - 5.6) / 2.7));
+        const x = out - (0.5 - pos.getX(n) * s) * wide;
+        pos.setX(n, s * x);
+        pos.setZ(n, pos.getZ(n) - (y < 6.8 ? Math.max(0, x - 4) ** 2 * 0.35 : 0));
+      }
+      g.computeVertexNormals();
+      k.add(g, [m, m]);
+    };
     for (const s of [-1, 1]) {
-      k.add(against(h, 1, s * 4.25, 4.9, plate(0.72, 3.8, 5.95, 0.2, 0.2, -0.02), 0.4), [black]);
-      k.add(against(h, 1, s * 4.25, 4.9, plate(0.6, 3.92, 5.83, 0.15, 0.2, 0.03), 0.4), [tailRed]);
-      const u = (v: number) => (s > 0 ? 1 - v : v);
-      k.add(pane(c, 'back', [[u(0.08), 0.12], [u(0.155), 0.12], [u(0.165), 0.92], [u(0.1), 0.92]], 0.1, 0.05), [tailRed]);
+      column(s, 0.09, black);
+      column(s, 0, tailRed);
+      k.add(drum(0.45, 0.2, 'z', s * 4.33, 5.3, back + 0.02, 24), [black, black, black]);
+      k.add(drum(0.3, 0.2, 'z', s * 4.33, 6.1, back + 0.02, 24), [k.chrome, k.chrome, k.chrome]);
     }
     k.box(2.5, 0.75, 0.16, 4.5, back + 0.06, k.all(k.body));
     k.add(plate(3.4, 2.15, 2.75, 0.2, 0.4, back - 0.02), [black]);
@@ -2634,7 +2670,7 @@ export const BODIES: Record<CarModel, (k: BodyKit) => BodySpec> = {
       flaps: [black, black],
       axles,
       wheel: { radius: 2.25, width: 2.55, half: 4.75, rim: '#f4f4f0', spokes: 5 },
-      tail: { z: back + 0.08, y: 4.88, x: 4.15, w: 0.85, h: 1.7 },
+      tail: { z: back + 0.08, y: 5.3, x: 4.33, w: 0.76, h: 0.76, round: true },
       exhaust: { x: -2.4, y: 1.65, z: back + 0.75 },
     };
   },
