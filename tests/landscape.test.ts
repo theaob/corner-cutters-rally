@@ -29,7 +29,6 @@ const open = (c: Circuit, cx: number, cy: number) => {
 const roadDist = (c: Circuit, x: number, y: number) => Math.min(...c.track.samples.map((p) => Math.hypot(p.x - x, p.y - y)));
 
 describe('the land past the treeline', () => {
-  // (the first test to grow every stage's road: slow on CI)
   it('every stage but the Riviera has its own, and its own name in it', () => {
     for (const s of STAGE_SPECS) {
       if (s.scenery === 'riviera') expect(stageById(s.id)!.land).toBeUndefined();
@@ -50,7 +49,7 @@ describe('the land past the treeline', () => {
     expect(land('ss-oasis')).toMatchObject({ water: 'lake', shape: 'dunes' });
     expect(land('ss-alder-brook').water).toBe('river');
     expect(land('ss-gorge-road').water).toBe('river');
-  }, 30_000);
+  });
 
   it("leaves the road, its run-off and its roadside's heights as they were: only the land out past them changes", () => {
     for (const id of ['ss-pine-ridge', 'ss-frozen-pass', 'ss-red-canyon', 'ss-coast-road']) {

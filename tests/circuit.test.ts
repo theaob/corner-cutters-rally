@@ -34,7 +34,6 @@ const startIdx = (track: Track) => Math.round((track.stage!.start - 24) / track.
 const finished = (track: Track, idx: number) => idx * track.spacing >= track.stage!.finish;
 
 describe('the stage list', () => {
-  // (the first test to grow every stage's road: slow on CI)
   it('finds only the stages by id: the old circuits are gone', () => {
     expect(layoutById(SHAKEDOWN)).toBe(stageById(SHAKEDOWN));
     for (const s of STAGE_SPECS) expect(layoutById(s.id)?.stage, s.id).toBeDefined();
@@ -42,7 +41,7 @@ describe('the stage list', () => {
     expect(layoutById('nowhere')).toBeUndefined();
     expect(layoutById(undefined)).toBeUndefined();
     expect(layoutById(null)).toBeUndefined();
-  }, 30_000);
+  });
 
   it('puts the dirt stages on dirt, the sand ones in the desert and the snow ones under snow; tarmac on none', () => {
     for (const s of STAGE_SPECS) {
