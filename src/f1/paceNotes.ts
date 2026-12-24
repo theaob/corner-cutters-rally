@@ -10,6 +10,7 @@
 // to be ready for it: further ahead the faster you're going. Engine-free and
 // unit-tested.
 
+import type { RoadGround } from './surfaces';
 import type { Track } from './racing';
 
 export const NOTES = {
@@ -51,6 +52,8 @@ export interface PaceNote {
   jump?: boolean;
   /** a tunnel's mouth: the road goes under the rock here */
   tunnel?: boolean;
+  /** a mixed stage: the road changes surface here, onto this one */
+  onto?: RoadGround;
   /** a rally stage's flying finish */
   finish?: boolean;
   mods: Modifier[];
@@ -66,7 +69,7 @@ export interface PaceNote {
 const DEG = 180 / Math.PI;
 
 /** The notes for `track` (one lap of it from the line; a rally's stage from its start to its finish), with jumps at `jumps` px along it and tunnels' mouths at `tunnels`. */
-export function paceNotes(track: Track, jumps: number[] = [], tunnels: number[] = []): PaceNote[] {
+export function paceNotes(track: Track, jumps: number[] = [], tunnels: number[] = [], changes: { at: number; onto: RoadGround }[] = []): PaceNote[] {
   const { samples, spacing, length } = track;
   const n = samples.length;
   // runs of bending road, each one way
@@ -127,6 +130,7 @@ export function paceNotes(track: Track, jumps: number[] = [], tunnels: number[] 
   }
   for (const at of jumps) notes.push({ at, end: at, jump: true, mods: [] });
   for (const at of tunnels) notes.push({ at, end: at, tunnel: true, mods: [] });
+  for (const c of changes) notes.push({ at: c.at, end: c.at, onto: c.onto, mods: [] });
   // a rally's stage: its bends from the start line to the flying finish, and the finish itself
   const stage = track.stage;
   if (stage) {
@@ -149,6 +153,7 @@ export function paceNotes(track: Track, jumps: number[] = [], tunnels: number[] 
 export function noteText(note: PaceNote): string {
   if (note.jump) return 'OVER JUMP';
   if (note.tunnel) return 'TUNNEL';
+  if (note.onto) return `ONTO ${note.onto.toUpperCase()}`;
   if (note.finish) return 'FLYING FINISH';
   const dir = note.dir === 'left' ? 'LEFT' : 'RIGHT';
   const head = note.grade === 'hairpin' ? `HAIRPIN ${dir}` : `${dir} ${note.grade}`;
@@ -178,7 +183,7 @@ export function shown(notes: PaceNote[], most = Infinity): string {
   const bends = notes.filter((n) => n.dir && n.grade !== undefined);
   if (notes.length > most && bends.length >= 2) {
     const tightest = bends.map((n) => n.grade!).reduce((a, b) => (a === 'hairpin' || (b !== 'hairpin' && a <= b) ? a : b));
-    const extra = [notes.some((n) => n.jump) && 'JUMP', notes.some((n) => n.tunnel) && 'TUNNEL', notes.some((n) => n.finish) && 'FINISH'].filter(Boolean);
+    const extra = [notes.some((n) => n.jump) && 'JUMP', notes.some((n) => n.tunnel) && 'TUNNEL', notes.find((n) => n.onto)?.onto?.toUpperCase(), notes.some((n) => n.finish) && 'FINISH'].filter(Boolean);
     return [`${bends.length} BENDS`, `TIGHTEST ${gradeText(tightest)}`, ...extra].join(' · ');
   }
   if (notes.length > most) return notes.slice(0, most).map(noteText).join(' › ') + ' › …';

@@ -9,6 +9,8 @@ const f1 = carClass('f1');
 const build = (id: string) => buildCircuit(stageById(id)!, { cornerSpeed: lineCornerSpeed(f1), decel: lineDecel(f1) });
 /** The tarmac stages: the only ones with road markings painted on (dirt has its berms instead). */
 const TARMAC = STAGE_SPECS.filter((s) => s.surface === 'tarmac').map((s) => s.id);
+/** The tarmac stages that stay tarmac all through (a mixed one has its gravel stretches' berms). */
+const SEALED = STAGE_SPECS.filter((s) => s.surface === 'tarmac' && !s.mixed).map((s) => s.id);
 
 /** Samples at each end of the road left out of the normals' checks: as many as a normal is averaged over either side. */
 const ENDS = 4;
@@ -42,7 +44,7 @@ describe('the lines painted along the road', () => {
   }, 30_000);
 
   // (Onur, 2026-12: tarmac stages are ordinary public roads, lanes marked and no kerbs)
-  it.each(TARMAC)('leave %s an ordinary road: no kerbs to drive over', (id) => {
+  it.each(SEALED)('leave %s an ordinary road: no kerbs to drive over', (id) => {
     expect(build(id).cells).not.toContain('kerb');
   }, 30_000);
 

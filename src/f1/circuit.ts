@@ -6,6 +6,7 @@
 // and there a tree or rock standing alone in front of it: solid tiles, each
 // with a tree or a rock drawn on it (forest3d.ts's roadsideOf).
 
+import { groundAlong, isLoose } from './surfaces';
 import { groundAt, type Grid } from '../engine/sim';
 import type { CircuitLayout } from './layouts';
 import { buildTrack, type Track } from './racing';
@@ -247,6 +248,8 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
   const track = buildTrack(control, 8, opts.cornerSpeed, opts.decel, !!layout.stage);
   if (layout.stage) track.stage = { ...layout.stage };
   if (layout.dirt) track.dirt = true;
+  // (a mixed stage: where along it the road's loose, and where it's sealed)
+  if (layout.mixed) track.loose = track.samples.map((p) => isLoose(groundAlong(layout, p.s)));
   // (room round the road for its run-off and the scenery)
   const margin = HALF_WIDTH + RUNOFF + 64;
   const minX = Math.min(...track.samples.map((p) => p.x)) - margin;
@@ -311,7 +314,8 @@ export function buildCircuit(layout: CircuitLayout, opts: CircuitOptions): Circu
     return best < 0 ? undefined : { i: best, d: Math.sqrt(bestD) };
   };
   // (only a dirt road's berms are felt like kerbs: tarmac is a public road, with none)
-  const kerbs = layout.dirt ? kerbed(track) : track.samples.map(() => false);
+  // (on a mixed stage, the berms only along its loose stretches)
+  const kerbs = track.loose ? kerbed(track).map((k, i) => k && track.loose![i]) : layout.dirt ? kerbed(track) : track.samples.map(() => false);
   const seed = hashOf(layout.id);
   const riviera = layout.riviera;
   const [along, against] = treeline(track, seed, !!riviera);

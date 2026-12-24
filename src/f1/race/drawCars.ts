@@ -47,6 +47,8 @@ export interface CarsFrame {
   dust: DustLayer;
   /** the dust off this stage's ground */
   dustKind: DustKind;
+  /** a mixed stage: the dust off the road under car `i` now (its loose stretches', or a sealed one's) */
+  dustAt?: (i: number) => DustKind;
   /** car `i` drawn between its last two steps */
   pose: (i: number) => { x: number; y: number; z: number; heading: number };
   dt: number;
@@ -68,9 +70,8 @@ export function drawCars(f: CarsFrame): void {
   // (spray off a damp or wet road)
   const spray = race.wetness > 0.4;
   // (mud off a gravel road: its earth's wet; drier, it's stones, fewer)
-  const muddy = dustKind === 'gravel' && !spray;
-  const dry = dustKind === 'snow' ? 1 : Math.max(0, 1 - race.wetness * DUST_FROM.wetOut);
-  const mudRate = dry > 0.5 ? 0.5 : 1;
+  const muddyOn = (kind: DustKind) => kind === 'gravel' && !spray;
+  const dryOn = (kind: DustKind) => (kind === 'snow' ? 1 : Math.max(0, 1 - race.wetness * DUST_FROM.wetOut));
   race.entrants.forEach((e, i) => {
     const l = looks[i];
     if (!running(e)) {
@@ -79,6 +80,11 @@ export function drawCars(f: CarsFrame): void {
       return;
     }
     const ev = f.events[i];
+    // (the ground under it: the stage's, or on a mixed stage the stretch it's on)
+    const kind = f.dustAt?.(i) ?? dustKind;
+    const muddy = muddyOn(kind);
+    const dry = dryOn(kind);
+    const mudRate = dry > 0.5 ? 0.5 : 1;
     if (ev.skidding) skids.mark(i, e.car.x, e.car.y, e.car.heading, Math.min(1, speedOf(e.car) / e.car.cls.topSpeed), e.car.cls);
     else skids.lift(i);
     l.mesh.visible = true;
@@ -89,12 +95,12 @@ export function drawCars(f: CarsFrame): void {
     const speed = speedOf(e.car);
     l.fx.update(dt, condition(e.car), particles);
     // the dust: off its rear wheels, more the faster it goes and the more it slides, and a cloud where it lands hard
-    if (dry > 0 && !ev.airborne && speed > DUST_FROM.speed && (dustKind !== 'grass' || ev.onRough)) {
+    if (dry > 0 && !ev.airborne && speed > DUST_FROM.speed && (kind !== 'grass' || ev.onRough)) {
       const side = Math.abs(e.car.vx * Math.cos(e.car.heading) + e.car.vy * Math.sin(e.car.heading));
-      const pace = dustKind === 'grass' ? Math.min(1, speed / 120) : Math.min(1, speed / e.car.cls.topSpeed) * (ev.onRough ? DUST_FROM.offRoad : 1);
-      dust.kick(i, dustKind, at.x, at.y, at.z, at.heading, e.car.vx, e.car.vy, pace * dry, Math.min(1, side / DUST_FROM.slide) * dry, dt, e.car.cls);
+      const pace = kind === 'grass' ? Math.min(1, speed / 120) : Math.min(1, speed / e.car.cls.topSpeed) * (ev.onRough ? DUST_FROM.offRoad : 1);
+      dust.kick(i, kind, at.x, at.y, at.z, at.heading, e.car.vx, e.car.vy, pace * dry, Math.min(1, side / DUST_FROM.slide) * dry, dt, e.car.cls);
     }
-    if (dry > 0 && ev.landed > 120) dust.burst(dustKind, at.x, at.y, at.z, Math.min(10, 3 + ev.landed / 40) * dry);
+    if (dry > 0 && ev.landed > 120) dust.burst(kind, at.x, at.y, at.z, Math.min(10, 3 + ev.landed / 40) * dry);
     // the brake lights: lit while the car slows
     const was = l.was ?? { speed, health: e.car.health };
     if (dt > 0 && speed > 30 && (was.speed - speed) / dt > BRAKE_LIGHTS.decel) l.lit = BRAKE_LIGHTS.hold;

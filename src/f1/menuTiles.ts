@@ -4,7 +4,7 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-export type TileIcon = 'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC' | 'settings' | 'season' | 'free' | 'garage';
+export type TileIcon = 'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC' | 'MIXED' | 'settings' | 'season' | 'free' | 'garage';
 
 const ICONS: Record<TileIcon, string> = {
   // two pines (the gravel rallies run through the forests)
@@ -15,6 +15,8 @@ const ICONS: Record<TileIcon, string> = {
   SAND: '<circle cx="16" cy="7" r="3"/><path d="M16 1.8v1M21.2 7h-1M19.7 3.3l-.7.7"/><path d="M2 17c3-4 6.5-4.5 9.5-1.2C14 13 18 12.5 22 15.5M2 21h20"/>',
   // a road into the distance, its centre line dashed
   TARMAC: '<path d="M4 21 10 3M20 21 14 3"/><path d="M12 20.5v-3M12 14v-2.5M12 8.5V7M12 5v-1" />',
+  // mixed: the sealed road, its centre line dashed, running off into the pines
+  MIXED: '<path d="M2.5 21 8 3M13.5 21 10 3"/><path d="M8.6 19.5v-2.5M8.9 13.5v-2M9 8.5v-1"/><path d="M18.5 5.5 15 11.5h2.2l-2.7 5h7.5l-2.7-5h2.2z"/><path d="M18.5 16.5V21M16 21h5.5"/>',
   // the season: a calendar, a flag on its page
   season: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M10 19v-6.5h5.5l-1.2 1.6 1.2 1.6H10"/>',
   // free play: a steering wheel

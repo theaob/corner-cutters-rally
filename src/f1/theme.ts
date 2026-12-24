@@ -70,9 +70,10 @@ export function applyTheme(root: HTMLElement | undefined = globalThis.document?.
 }
 
 /** Each rally surface's colour, down the side of its card on home. */
-export const SURFACE_COLOR: Record<'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC', string> = {
+export const SURFACE_COLOR: Record<'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC' | 'MIXED', string> = {
   GRAVEL: '#c98a4a',
   SNOW: '#bfe3f7',
   SAND: '#ecc57a',
   TARMAC: '#a3a9b3',
+  MIXED: '#9ccf6e',
 };
