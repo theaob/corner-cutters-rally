@@ -37,6 +37,9 @@ function rng(seed: number): () => number {
   };
 }
 
+/** A mixed stage's loose stuff dragged onto the tarmac where the road changes over: samples it runs down the road, and specks at the change, a sample */
+const MIXED_SPILL = { samples: 30, dots: 26 };
+
 /** The start, finish and stop lines' colour, and px wide (along the road) */
 const START_LINE = '#f4f4f8';
 const START_WIDTH = 4;
@@ -531,26 +534,41 @@ function paint(circuit: Circuit): HTMLCanvasElement {
   };
   x.lineJoin = 'round';
   x.lineCap = 'butt';
-  // asphalt (on dirt, wet earth: ruts worn deep along it where the cars run, wet clods strewn over it, puddles in
-  // the ruts catching the light, and a berm of drier earth thrown up along each edge)
-  x.strokeStyle = dirt ? D.track : '#4a4d59';
-  x.lineWidth = HALF_WIDTH * 2;
-  path(pts);
-  x.stroke();
-  if (dirt) {
+  // the road's runs: all of it on its own surface, or a mixed stage's loose and sealed stretches (surfaces.ts), each
+  // from sample `from` to `to` (a sample over into the next, so the two meet without a gap)
+  const runs: { from: number; to: number; loose: boolean }[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const loose = track.loose ? track.loose[i] : dirt;
+    const last = runs[runs.length - 1];
+    if (last && last.loose === loose) last.to = i;
+    else runs.push({ from: i, to: i, loose });
+  }
+  const along = (list: Pt[], run: { from: number; to: number }) => list.slice(run.from, Math.min(list.length, run.to + 2));
+  const ruts = [-24, -12, 12, 24].map(offset);
+  for (const run of runs) {
+    // asphalt (on dirt, wet earth: ruts worn deep along it where the cars run, wet clods strewn over it, puddles in
+    // the ruts catching the light, and a berm of drier earth thrown up along each edge)
+    x.strokeStyle = run.loose ? D.track : '#4a4d59';
+    x.lineWidth = HALF_WIDTH * 2;
+    path(along(pts, run), false);
+    x.stroke();
+  }
+  for (const run of runs) {
+    if (!run.loose) continue;
     x.strokeStyle = D.berm;
     x.lineWidth = 6;
     for (const side of [-1, 1]) {
-      path(offset(side * (HALF_WIDTH - 3)));
+      path(along(offset(side * (HALF_WIDTH - 3)), run), false);
       x.stroke();
     }
     x.strokeStyle = D.rut;
     x.lineWidth = 3;
-    for (const off of [-24, -12, 12, 24]) {
-      path(offset(off));
+    for (const rut of ruts) {
+      path(along(rut, run), false);
       x.stroke();
     }
-    for (const p of pts) {
+    for (let i = run.from; i <= run.to; i++) {
+      const p = pts[i];
       for (let k = 0; k < 6; k++) {
         const across = (r() * 2 - 1) * (HALF_WIDTH - 4);
         x.fillStyle = D.clods[r() < 0.6 ? 0 : 1];
@@ -558,8 +576,7 @@ function paint(circuit: Circuit): HTMLCanvasElement {
       }
     }
     // (puddles lying in the ruts here and there, along the track, a glint of sky on each)
-    const ruts = [-24, -12, 12, 24].map(offset);
-    for (let i = 0; i < pts.length; i++) {
+    for (let i = run.from; i <= run.to; i++) {
       if (r() > 0.05) continue;
       const rut = ruts[Math.floor(r() * ruts.length)];
       const len = 2 + Math.floor(r() * 4);
@@ -567,30 +584,54 @@ function paint(circuit: Circuit): HTMLCanvasElement {
       x.lineWidth = 4;
       x.beginPath();
       for (let k = 0; k <= len; k++) {
-        const q = rut[Math.min(pts.length - 1, i + k)];
+        const q = rut[Math.min(run.to, i + k)];
         if (k) x.lineTo(q.x, q.y);
         else x.moveTo(q.x, q.y);
       }
       x.stroke();
-      const q = rut[Math.min(pts.length - 1, i + 1)];
+      const q = rut[Math.min(run.to, i + 1)];
       x.fillStyle = D.shine;
       x.fillRect(Math.round(q.x), Math.round(q.y), 2, 1);
     }
   }
   // a public road's markings on tarmac (none on dirt: its berms are its edges): a white line down each edge and a
   // dashed one down the middle between the two lanes, unbroken round the bends (no kerbs: it's an ordinary road)
-  if (!dirt) {
+  for (const run of runs) {
+    if (run.loose) continue;
     x.strokeStyle = LANES.paint;
     x.lineWidth = LANES.edge;
     for (const side of [-1, 1]) {
-      path(offset(side * (HALF_WIDTH - LANES.inset)));
+      path(along(offset(side * (HALF_WIDTH - LANES.inset)), run), false);
       x.stroke();
     }
     x.lineWidth = LANES.centre;
     x.setLineDash([LANES.dash, LANES.gap]);
-    path(pts);
+    path(along(pts, run), false);
     x.stroke();
     x.setLineDash([]);
+  }
+  // a mixed stage: where the road comes off the loose stretch onto the tarmac, the cars drag the loose stuff onto it,
+  // thick at the change and thinning out down the road (in the ruts' lines, where the wheels run)
+  if (track.loose) {
+    for (const run of runs) {
+      if (run.loose) continue;
+      for (const [edge, dir] of [[run.from, 1], [run.to, -1]] as const) {
+        if (edge === 0 || edge === pts.length - 1) continue;
+        for (let k = 0; k < MIXED_SPILL.samples; k++) {
+          const i = edge + dir * k;
+          if (i < run.from || i > run.to) break;
+          const p = pts[i];
+          const thick = 1 - k / MIXED_SPILL.samples;
+          for (let m = 0; m < MIXED_SPILL.dots * thick * thick; m++) {
+            const rut = ruts[Math.floor(r() * ruts.length)][i];
+            const wide = r() < 0.35;
+            const across = wide ? (r() * 2 - 1) * (HALF_WIDTH - 4) : 0;
+            x.fillStyle = r() < 0.5 ? D.berm : D.clods[r() < 0.5 ? 0 : 1];
+            x.fillRect(Math.round((wide ? p.x + Math.cos(p.dir) * across : rut.x) + (r() - 0.5) * 6), Math.round((wide ? p.y + Math.sin(p.dir) * across : rut.y) + (r() - 0.5) * 6), r() < 0.4 ? 2 : 1, r() < 0.4 ? 2 : 1);
+          }
+        }
+      }
+    }
   }
   const n = pts.length;
   // a white line across the road at the start, at the flying finish and at the stop control past it, edge to edge,

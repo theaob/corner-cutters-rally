@@ -4,14 +4,15 @@ IL NAVIGATORE DETTA OGNI CURVA
 SINISTRA 4. DESTRA 2 CHIUDE. TORNANTE. SALTO. GALLERIA. Ogni curva ha un voto da 6 (quasi in pieno) a 1 (la più lenta), letto ad alta voce e mostrato su una scheda in cima allo schermo. Niente mappa: fidati delle note e tieni giù il piede.
 
 UNA STAGIONE, UNA PROVA A SETTIMANA
-Cinque rally formano una stagione, e ogni settimana si apre una nuova prova. Gli stessi nove equipaggi rivali ti sfidano per tutta la stagione. I primi dieci prendono punti a ogni prova, e i cinque più veloci dell'ultima speciale, la Power Stage, prendono punti bonus. Chi ha più punti alla fine vince il titolo.
+Sei rally formano una stagione, e ogni settimana si apre una nuova prova. Gli stessi nove equipaggi rivali ti sfidano per tutta la stagione. I primi dieci prendono punti a ogni prova, e i cinque più veloci dell'ultima speciale, la Power Stage, prendono punti bonus. Chi ha più punti alla fine vince il titolo.
 
-CINQUE RALLY, VENTIDUE SPECIALI
+SEI RALLY, VENTISEI SPECIALI
 - Rally delle Foreste: sterrati tra i pini e sulla brughiera
 - Rally Invernale: neve e ghiaccio in alta montagna
 - Rally del Deserto: sabbia, polvere, palme e cammelli
 - Rally su Asfalto: passi di montagna, vigneti, la costa e un castello
 - Rally della Riviera: strade strette a picco sul mare, con tornanti e gallerie
+- Rally Misto: speciali che passano da terra e neve all'asfalto, e ritorno
 Ogni speciale è una strada unica, con salti, pubblico alle curve lente e un arrivo lanciato.
 
 ATTENTO ALLA MACCHINA

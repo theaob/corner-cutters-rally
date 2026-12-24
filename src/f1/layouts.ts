@@ -41,6 +41,11 @@ export interface CircuitLayout {
   /** tunnels (the Riviera's): the road through the rock from `from` px along it to `to`, roofed over, its walls close in */
   tunnels?: { from: number; to: number }[];
   /**
+   * a mixed stage (surfaces.ts): stretches of road on another surface than its own, from `from` px along it to `to`:
+   * sealed tarmac on a loose stage, or gravel on a sealed one
+   */
+  mixed?: { surface: 'tarmac' | 'gravel'; stretches: { from: number; to: number }[] };
+  /**
    * a rally's stage: a road with two ends (its points from one to the other, not round a loop), the start line `start`
    * px along it and the flying finish `finish` px along (the road runs on past it, to the stop at its end)
    */

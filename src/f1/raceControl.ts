@@ -84,7 +84,7 @@ export function newRace(
   const now = forecast ? startWeather(forecast) : { wetness: WETNESS[weather as WeatherId], rain: weather === 'wet' ? 1 : 0 };
   // (on a rally's open road, each car's progress from where it stands on it; on a loop, just behind the line)
   const entrants: Entrant[] = field.map((f) => ({
-    ...f, tyres: freshTyres(tyreFor(now.wetness, track.dirt)),
+    ...f, tyres: freshTyres(tyreFor(now.wetness, track.loose ? track.loose[nearestSample(track, f.car.x, f.car.y)] : track.dirt)),
     progress: newProgress(track.open ? nearestSample(track, f.car.x, f.car.y) : track.samples.length - 4),
   }));
   for (const e of entrants) fitTyres(e.tyres, e.car, now.wetness);
@@ -165,6 +165,8 @@ export function stepRace(race: Race, dt: number, player: (e: Entrant) => DriveIn
   });
   // the tyres wear with the driving
   entrants.forEach((e, i) => {
+    // (a mixed stage: the grip of the road under the car, loose or sealed; one set of tyres, worn on both)
+    if (track.loose) e.tyres.compound = tyreFor(race.wetness, track.loose[e.progress.idx] ?? !!track.dirt);
     if (running(e)) wearTyres(e.tyres, e.car, events[i], dt * (track.tyreWear ?? 1), race.wetness);
   });
   // contact

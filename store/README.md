@@ -35,7 +35,7 @@ uploaded by hand now or by `fastlane supply` later): `en-US/` holds the default 
 | Phone screenshots (2 to 8) | `phoneScreenshots/1…` | 1920 × 1080 (16:9, landscape) |
 
 The game is played sideways, so the screenshots are landscape, taken from the game itself with the co-driver's card on
-screen: one stage from each of the five rallies. A promo video is optional (a YouTube link); add it later.
+screen: one stage from each of the six rallies. A promo video is optional (a YouTube link); add it later.
 
 **Translations:** in the Console, Store listing → Manage translations → Add your own translation text, add Spanish
 (es-ES), French (fr-FR), German (de-DE), Portuguese (Brazil, pt-BR), Italian (it-IT), Turkish (tr-TR) and Japanese

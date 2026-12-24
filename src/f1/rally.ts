@@ -38,7 +38,8 @@ export const RALLY = {
   patched: 0.5,
 };
 
-export type Surface = 'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC';
+/** A rally's surface: one all through, or MIXED (its stages change surface along them: surfaces.ts). */
+export type Surface = 'GRAVEL' | 'SNOW' | 'SAND' | 'TARMAC' | 'MIXED';
 
 export interface RallyStage {
   /** the stage's layout (an id from stages.ts's STAGE_SPECS) */
@@ -98,6 +99,14 @@ export const RALLIES: RallyEvent[] = [
     stages: [
       { layout: 'ss-les-lacets', weather: 'dry', start: 10 }, { layout: 'ss-col-du-mistral', weather: 'damp', start: 15 },
       { layout: 'ss-cap-rocheux', weather: 'dry', start: 18 }, { layout: 'ss-corniche-bleue', weather: 'dry', start: 21.5 },
+    ],
+    service: [1],
+  },
+  {
+    id: 'mixed', name: 'MIXED RALLY', surface: 'MIXED', about: 'gravel, snow and tarmac, changing on the same stage',
+    stages: [
+      { layout: 'ss-quarry-lane', weather: 'dry', start: 9 }, { layout: 'ss-snow-line', weather: 'dry', start: 12.5 },
+      { layout: 'ss-farm-roads', weather: 'damp', start: 16 }, { layout: 'ss-two-valleys', weather: 'dry', start: 19.5 },
     ],
     service: [1],
   },

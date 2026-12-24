@@ -4,14 +4,15 @@ O NAVEGADOR CANTA CADA CURVA
 ESQUERDA 4. DIREITA 2 FECHA. GRAMPO. SALTO. TÚNEL. Cada curva tem uma nota de 6 (quase de pé embaixo) a 1 (a mais lenta), lida em voz alta e mostrada num cartão no alto da tela. Não tem mapa: confie nas notas e mantenha o pé embaixo.
 
 UMA TEMPORADA, UMA ETAPA POR SEMANA
-Cinco ralis formam uma temporada, e uma etapa nova abre toda semana. As mesmas nove equipes rivais correm contra você a temporada inteira. Os dez primeiros pontuam em cada etapa, e os cinco mais rápidos da última especial, a Power Stage, ganham pontos extras. Quem somar mais pontos no fim leva o título.
+Seis ralis formam uma temporada, e uma etapa nova abre toda semana. As mesmas nove equipes rivais correm contra você a temporada inteira. Os dez primeiros pontuam em cada etapa, e os cinco mais rápidos da última especial, a Power Stage, ganham pontos extras. Quem somar mais pontos no fim leva o título.
 
-CINCO RALIS, VINTE E DUAS ESPECIAIS
+SEIS RALIS, VINTE E SEIS ESPECIAIS
 - Rali das Florestas: estradas de terra entre pinheiros e charnecas
 - Rali de Inverno: neve e gelo no alto das montanhas
 - Rali do Deserto: areia, poeira, palmeiras e camelos
 - Rali de Asfalto: passos de montanha, vinhedos, o litoral e um castelo
 - Rali da Riviera: estradas estreitas em penhascos sobre o mar, com grampos e túneis
+- Rali Misto: especiais que mudam de terra e neve para asfalto, e voltam
 Cada especial é uma estrada única, com saltos, torcida nas curvas lentas e uma chegada lançada.
 
 CUIDE DO CARRO

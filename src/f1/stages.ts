@@ -42,6 +42,11 @@ export interface StageSpec {
   land?: Land;
   /** px from the map's north edge to its south, if less than the whole of it: a road kept to a band along the shore */
   band?: number;
+  /**
+   * a mixed stage: this many stretches of the other surface along it (tarmac on a loose stage, gravel on a tarmac one),
+   * the road changing over on a straight, as at a junction
+   */
+  mixed?: number;
 }
 
 export const ROAD = {
@@ -90,6 +95,34 @@ const TIGHT_PIECES: Pieces = [
 /** And its tightest: a hairpin every few bends, one above the other up the slope. */
 const HAIRPIN_PIECES: Pieces = TIGHT_PIECES.map((p) => (p.turn?.[0] === 165 ? { ...p, weight: 0.2 } : p.radius === 700 ? { ...p, weight: 0.02 } : p));
 const piecesOf = (spec: Pick<StageSpec, 'pieces'>): Pieces => (spec.pieces === 'hairpins' ? HAIRPIN_PIECES : spec.pieces === 'tight' ? TIGHT_PIECES : PIECES);
+
+/** A mixed stage's stretches of the other surface: px long about (from…to), and px kept clear of the start and the flying finish. */
+export const MIXED = { shortest: 2600, longest: 4600, ends: 900 };
+
+/**
+ * A mixed stage's stretches of the other surface: `count` of them, spread down the stage between its start and its
+ * finish with its own surface between them and at both ends, each end where it can be on a straight (the middle of
+ * the nearest one, if one is near).
+ */
+export function mixedStretches(count: number, start: number, finish: number, straights: { at: number; length: number }[], rng: () => number): { from: number; to: number }[] {
+  if (count <= 0) return [];
+  const from0 = start + MIXED.ends;
+  const span = finish - MIXED.ends - from0;
+  // (the stage in 2 × count + 1 parts, the other surface's every other one)
+  const part = span / (2 * count + 1);
+  const mids = straights.map((s) => s.at + s.length / 2);
+  const snap = (at: number) => {
+    const near = mids.filter((m) => Math.abs(m - at) < part * 0.3).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
+    return Math.round(near ?? at);
+  };
+  const out: { from: number; to: number }[] = [];
+  for (let k = 0; k < count; k++) {
+    const mid = from0 + part * (2 * k + 1.5);
+    const half = Math.min(MIXED.longest, Math.max(MIXED.shortest, part * (0.85 + rng() * 0.3))) / 2;
+    out.push({ from: snap(mid - half), to: snap(mid + half) });
+  }
+  return out;
+}
 
 /** A tunnel: where it may go (px along the road), how long it is, and how far it keeps from everything else. */
 export const TUNNEL = {
@@ -305,6 +338,8 @@ export function buildStage(spec: StageSpec): CircuitLayout {
     }
     tunnels.sort((a, b) => a.from - b.from);
   }
+  // a mixed stage's stretches of the other surface (tarmac on a loose stage, gravel on a sealed one)
+  const mixed = spec.mixed ? { surface: surface === 'tarmac' ? ('gravel' as const) : ('tarmac' as const), stretches: mixedStretches(spec.mixed, ROAD.start, finish, straights, rng) } : undefined;
   const every = 5;
   const climb: [number, number][] = riviera
     ? points.filter((_, i) => i % every === 0 || i === points.length - 1).map((p, k, all) => [k / (all.length - 1), Math.round(slopeAt(riviera, p.x, p.y) * 10) / 10])
@@ -318,6 +353,7 @@ export function buildStage(spec: StageSpec): CircuitLayout {
     elevation: riviera ? climb : hills(rng, length, spec.hills ?? 60),
     stage: { start: ROAD.start, finish },
     ...(jumps.length ? { jumps } : {}),
+    ...(mixed ? { mixed } : {}),
     ...(spec.land && !riviera ? { land: spec.land } : {}),
     ...(surface !== 'tarmac' ? { dirt: true } : {}),
     ...(surface === 'snow' ? { snow: true, mountain: true } : {}),
@@ -358,6 +394,11 @@ export const STAGE_SPECS: StageSpec[] = [
   { id: 'ss-les-lacets', name: 'Les Lacets', about: 'tarmac · hairpin after hairpin up the cliffs', seed: 48, surface: 'tarmac', length: 15000, scenery: 'riviera', pieces: 'hairpins', tunnels: 2 },
   { id: 'ss-col-du-mistral', name: 'Col du Mistral', about: 'tarmac · through the rock and over the col', seed: 97, surface: 'tarmac', length: 18000, scenery: 'riviera', pieces: 'tight', tunnels: 4 },
   { id: 'ss-cap-rocheux', name: 'Cap Rocheux', about: 'tarmac · round the headland, through the rock', seed: 127, surface: 'tarmac', length: 15000, scenery: 'riviera', pieces: 'tight', tunnels: 3, band: 2500 },
+  // mixed: the road changing surface along the stage (surfaces.ts), off the loose stuff onto tarmac and back
+  { id: 'ss-quarry-lane', name: 'Quarry Lane', about: 'gravel and tarmac · off the forest tracks onto the lanes', seed: 149, surface: 'gravel', length: 17000, jumps: 1, hills: 70, mixed: 2, land: { relief: 70, wave: 1000 } },
+  { id: 'ss-snow-line', name: 'Snow Line', about: 'snow and tarmac · cleared road, then snow again', seed: 163, surface: 'snow', length: 17000, hills: 180, mixed: 2, land: { relief: 220, wave: 1400, shape: 'peaks' } },
+  { id: 'ss-farm-roads', name: 'Farm Roads', about: 'tarmac and gravel · country lanes cut by farm tracks', seed: 173, surface: 'tarmac', length: 16000, jumps: 1, hills: 80, mixed: 2, land: { relief: 55, wave: 1100, water: 'river' } },
+  { id: 'ss-two-valleys', name: 'Two Valleys', about: 'gravel and tarmac · over the ridge, surface after surface', seed: 181, surface: 'gravel', length: 18000, jumps: 1, hills: 120, scenery: 'mountain', mixed: 3, land: { relief: 150, wave: 1300, shape: 'peaks' } },
   { id: 'ss-corniche-bleue', name: 'Corniche Bleue', about: 'tarmac · the cliff road above the sea', seed: 72, surface: 'tarmac', length: 12000, scenery: 'riviera', pieces: 'tight', tunnels: 2, band: 2500 },
 ];
 

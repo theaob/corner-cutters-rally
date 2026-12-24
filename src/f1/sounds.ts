@@ -163,6 +163,8 @@ export interface SoundFrame {
   airborne?: boolean;
   /** how wet the road is, 0…1 */
   wetness?: number;
+  /** a mixed stage: the ground under the car now (the stage's own if not said) */
+  ground?: Ground;
 }
 
 /** s at least between two lifts' sounds. */
@@ -174,6 +176,8 @@ const LIMITER = 0.085;
 export class RaceSounds {
   private readonly spec: EngineSpec;
   private readonly ground: Ground;
+  /** a mixed stage's other ground (its sealed or its loose stretches'), its roll and slide voices */
+  private readonly other?: { ground: Ground; roll: NoiseVoice; scrub: NoiseVoice };
   private readonly engine: EngineVoice;
   private readonly whistle = toneVoice('sine');
   private readonly whine = toneVoice('triangle', 4);
@@ -195,15 +199,22 @@ export class RaceSounds {
   /** s since the last lift's flutter, pssh or crackle (one a lift, not one a wobble of the throttle) */
   private sinceLift = Infinity;
 
-  /** `cls`: your car's class (its engine); `ground`: the stage's road; `rain`: how hard it's raining, 0…1. */
-  constructor(cls: CarClassKey = 'wrc', ground: Ground = 'tarmac', rain = 0) {
+  /**
+   * `cls`: your car's class (its engine); `ground`: the stage's road; `rain`: how hard it's raining, 0…1; `other`: a
+   * mixed stage's other ground (the frame says which the car's on).
+   */
+  constructor(cls: CarClassKey = 'wrc', ground: Ground = 'tarmac', rain = 0, other?: Ground) {
     this.spec = ENGINES[cls];
     this.ground = ground;
     this.engine = engineVoice(timbreOf(this.spec));
-    this.tyres = ground === 'tarmac' ? squealVoice() : undefined;
+    this.tyres = ground === 'tarmac' || other === 'tarmac' ? squealVoice() : undefined;
     const g = GROUNDS[ground];
     this.roll = noiseVoice(g.roll[0], g.roll[1], g.roll[2]);
     this.scrub = noiseVoice(g.slide[0], g.slide[1], g.slide[2]);
+    if (other && other !== ground) {
+      const o = GROUNDS[other];
+      this.other = { ground: other, roll: noiseVoice(o.roll[0], o.roll[1], o.roll[2]), scrub: noiseVoice(o.slide[0], o.slide[1], o.slide[2]) };
+    }
     this.setRain(rain);
   }
 
@@ -214,7 +225,14 @@ export class RaceSounds {
 
   update(f: SoundFrame): void {
     const spec = this.spec;
-    const g = GROUNDS[this.ground];
+    // (the ground under the car: a mixed stage's other one, on its other stretches)
+    const onOther = !!this.other && f.ground === this.other.ground;
+    const ground = onOther ? this.other!.ground : this.ground;
+    const g = GROUNDS[ground];
+    const roll = onOther ? this.other!.roll : this.roll;
+    const scrub = onOther ? this.other!.scrub : this.scrub;
+    // (the other ground's voices quiet)
+    if (this.other) for (const v of onOther ? [this.roll, this.scrub] : [this.other.roll, this.other.scrub]) v.set(0);
     // on the throttle while the car is gaining speed, or flat out at the top (eased, so the note doesn't flutter)
     const gaining = f.dt > 0 && (f.speed > this.lastSpeed + 2 * f.dt || f.speed > f.top * 0.97) ? 1 : 0.15;
     const was = this.throttle;
@@ -223,7 +241,7 @@ export class RaceSounds {
     const moving = Math.min(1, f.speed / 120);
     const slide = Math.min(1, Math.max(0, f.slide - 40) / 160);
     // (in the air, or sliding on loose ground, the wheels spin up)
-    const spin = f.airborne ? 1 : this.ground === 'tarmac' ? slide * 0.3 : slide;
+    const spin = f.airborne ? 1 : ground === 'tarmac' ? slide * 0.3 : slide;
     const note = engineNote(spec, f.speed, f.top, this.throttle, spin);
     this.boost = stepBoost(spec, this.boost, this.throttle, note.rev, f.dt);
     // an upshift: the ignition cut, and its crack (a sequential box's clunk)
@@ -268,9 +286,9 @@ export class RaceSounds {
     this.whistle.set(1700 + 4200 * this.boost * note.rev, spec.turbo * this.boost * this.boost * 0.022);
     this.whine.set((note.rpm / 60) * 7.5, spec.whine * 0.012 * moving);
     // the ground
-    this.roll.set(f.airborne ? 0 : g.roll[3] * moving * (this.ground === 'tarmac' ? 1 : 0.7 + 0.3 * Math.random()));
-    this.tyres?.set(f.airborne ? 0 : slide * 0.09, slide);
-    this.scrub.set(f.airborne ? 0 : g.slide[3] * slide * moving * (0.55 + 0.45 * Math.random()));
+    roll.set(f.airborne ? 0 : g.roll[3] * moving * (ground === 'tarmac' ? 1 : 0.7 + 0.3 * Math.random()));
+    this.tyres?.set(f.airborne || ground !== 'tarmac' ? 0 : slide * 0.09, slide);
+    scrub.set(f.airborne ? 0 : g.slide[3] * slide * moving * (0.55 + 0.45 * Math.random()));
     this.rumble.set(f.onRough && !f.airborne ? 0.24 * moving : 0);
     this.spray.set(f.airborne ? 0 : (f.wetness ?? 0) * 0.06 * moving);
     // stones off the floor and the arches, more off the road and sliding
@@ -325,13 +343,15 @@ export class RaceSounds {
     this.tyres?.set(0, 0);
     this.roll.set(0);
     this.scrub.set(0);
+    this.other?.roll.set(0);
+    this.other?.scrub.set(0);
     this.rumble.set(0);
     this.spray.set(0);
   }
 
   /** Silence and stop every voice for good (the stage's view is closing). */
   dispose(): void {
-    for (const v of [this.engine, this.whistle, this.whine, this.tyres, this.roll, this.scrub, this.rumble, this.spray, this.rain]) v?.stop();
+    for (const v of [this.engine, this.whistle, this.whine, this.tyres, this.roll, this.scrub, this.rumble, this.spray, this.rain, this.other?.roll, this.other?.scrub]) v?.stop();
   }
 
   /** A hit: `strength` 0…1. */

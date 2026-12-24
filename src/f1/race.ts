@@ -25,6 +25,7 @@ import { CAR_SPOT, SIGHT, bestKey, carSpot, easeSpot, groundAt as spotOnGround, 
 import { LIGHTS, newRace, running, stepRace, type Entrant, type Race, type RaceEvent } from './raceControl';
 import { createCarMesh, type CarMesh } from '../engine/render/vehicles3d';
 import { DustLayer, dustKindOf } from '../engine/render/dust';
+import { surfaceChanges } from './surfaces';
 import { CarFx, DebrisLayer, makeFireLights, Particles, SkidLayer } from '../engine/render/effects';
 import { borrowView, returnView } from '../engine/render/sharedView';
 import { disposeDeep } from '../engine/render/dispose';
@@ -148,10 +149,13 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   let shownLook = { wetness: -1, rain: -1 };
   const skids = new SkidLayer((x, y) => groundAt(grid, x, y).h);
   // (a bigger pool in the wet, and on dirt: the car throws up spray, or mud)
-  const particles = new Particles(weather.spray || layout.dirt ? 220 : 90);
+  const particles = new Particles(weather.spray || layout.dirt || layout.mixed ? 220 : 90);
   // the dust the cars throw up, coloured for the stage's ground
   const dust = new DustLayer();
   const dustKind = dustKindOf(layout);
+  // (a mixed stage: the loose stretches' dust, and the grass and earth beside its sealed ones)
+  const looseDust = layout.dirt ? dustKind : 'gravel';
+  const dustAt = track.loose ? (i: number) => (track.loose![race.entrants[i]?.progress.idx ?? 0] ? looseDust : 'grass') : undefined;
   // parts torn off in big crashes: the bumper, and wheels off a wreck
   const debris = new DebrisLayer();
   world.scene.add(skids.group, particles.group, dust.mesh, debris.group);
@@ -275,7 +279,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   let settle = 0;
   let last = performance.now();
   // the stage's sounds (silent until the first tap or key: browsers require one)
-  const sounds = new RaceSounds(yourCar?.cls ?? 'wrc', groundOf(dustKind), 0);
+  const sounds = new RaceSounds(yourCar?.cls ?? 'wrc', groundOf(dustKind), 0, track.loose ? groundOf(layout.dirt ? 'grass' : looseDust) : undefined);
   /** the countdown's beeps so far, and whether your flag has been sounded */
   let soundState = { lights: 0, flag: false };
   /** the camera's shake, and the hit-stop of a big hit */
@@ -340,7 +344,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   const [fireLight] = makeFireLights(world.scene, 1);
   const addLook = (): CarLook => {
     const paint = yourCar ? { ...yourCar.paint, model: yourCar.id } : liveryOf(scheme);
-    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold', headlights: weather.id !== 'dry' || dark > 0, floodlights: floodlit }, !!layout.dirt);
+    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold', headlights: weather.id !== 'dry' || dark > 0, floodlights: floodlit }, !!layout.dirt || !!layout.mixed);
     world.scene.add(mesh);
     return { mesh, fx: new CarFx(mesh, fireLight) };
   };
@@ -408,7 +412,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
     const rivals = aiStage(rallyRun.rally, rallyRun.stage, reference.time, difficulty).times;
     const leader = Math.min(...rivals.filter((x): x is number => x !== undefined));
     stage = {
-      caller: newCaller(paceNotes(track, (layout.jumps ?? []).map((j) => j.at), (layout.tunnels ?? []).map((u) => u.from))), reference, leader, rivals, sector: 0, startHealth: race.entrants[you].car.health,
+      caller: newCaller(paceNotes(track, (layout.jumps ?? []).map((j) => j.at), (layout.tunnels ?? []).map((u) => u.from), surfaceChanges(layout))), reference, leader, rivals, sector: 0, startHealth: race.entrants[you].car.health,
     };
     // (TOP-DOWN: how far along the stage, a bar across the top with the splits on it, in place of KM TO GO)
     if (progressBar()) setProgressMarks(stageSplits(track).map((m) => m / finishAt));
@@ -423,7 +427,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
     // (no countdown: straight off)
     onTheLine(-LIGHTS, 1);
     learn = { o: newOnboarding(), bends: 0, lastIdx: race.entrants[0].progress.idx };
-    tutorCaller = newCaller(paceNotes(track, (layout.jumps ?? []).map((j) => j.at), (layout.tunnels ?? []).map((u) => u.from)));
+    tutorCaller = newCaller(paceNotes(track, (layout.jumps ?? []).map((j) => j.at), (layout.tunnels ?? []).map((u) => u.from), surfaceChanges(layout)));
     // (the bends, for the prompts that wait for one: the middle of each the co-driver calls)
     tutorApexes = tutorCaller.notes.filter((n) => n.dir).map((n) => Math.round((n.at + n.end) / 2 / track.spacing));
   };
@@ -991,7 +995,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
         const f = { x: Math.sin(me.car.heading), y: -Math.cos(me.car.heading) };
         sounds.update({
           dt, speed: speedOf(me.car), top: me.car.cls.topSpeed, slide: Math.abs(me.car.vx * -f.y + me.car.vy * f.x),
-          onRough: ev.onRough, airborne: ev.airborne, wetness: race.wetness,
+          onRough: ev.onRough, airborne: ev.airborne, wetness: race.wetness, ...(dustAt ? { ground: groundOf(dustAt(you)) } : {}),
         });
         if (ev.landed > 120) sounds.land(ev.landed);
       }
@@ -1016,7 +1020,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
       else if (e.kind === 'track' && race.clock >= notice.until) announce(`${tl('ROAD {state}', { state: tl(e.condition.toUpperCase()) })} · ${tl(COMPOUNDS[tyreFor(e.condition, race.track.dirt)].name)}`, COLOR.sky, 2);
     }
     // your car (race/drawCars.ts)
-    drawCars({ race, looks, events: cars, track, grid, skids, particles, dust, dustKind, pose: (i) => pose(race.entrants[i].car, i, alpha), dt, onFlame: (i) => i === you && sounds.flame() });
+    drawCars({ race, looks, events: cars, track, grid, skids, particles, dust, dustKind, dustAt, pose: (i) => pose(race.entrants[i].car, i, alpha), dt, onFlame: (i) => i === you && sounds.flame() });
     const clock = race.clock;
     // (the km you drive: your car's way, live, between frames; not a jump of a restart)
     {

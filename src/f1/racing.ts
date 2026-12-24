@@ -57,6 +57,8 @@ export interface Track {
   tyreWear?: number;
   /** on dirt: every car on off-road tyres (tyres.ts) */
   dirt?: boolean;
+  /** a mixed stage (surfaces.ts): whether the road's loose at each sample (off-road tyres there), or sealed */
+  loose?: boolean[];
   /** a road with two ends (a rally's stage), not a loop: its samples run from one end to the other, never round */
   open?: boolean;
   /** a rally's stage: its start line and its flying finish, px along the road */
