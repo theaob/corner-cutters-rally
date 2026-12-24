@@ -6,7 +6,7 @@ SINISTRA 4. DESTRA 2 CHIUDE. TORNANTE. SALTO. GALLERIA. Ogni curva ha un voto da
 UNA STAGIONE, UNA PROVA A SETTIMANA
 Cinque rally formano una stagione, e ogni settimana si apre una nuova prova. Gli stessi nove equipaggi rivali ti sfidano per tutta la stagione. I primi dieci prendono punti a ogni prova, e i cinque più veloci dell'ultima speciale, la Power Stage, prendono punti bonus. Chi ha più punti alla fine vince il titolo.
 
-CINQUE RALLY, DICIASSETTE SPECIALI
+CINQUE RALLY, VENTIDUE SPECIALI
 - Rally delle Foreste: sterrati tra i pini e sulla brughiera
 - Rally Invernale: neve e ghiaccio in alta montagna
 - Rally del Deserto: sabbia, polvere, palme e cammelli

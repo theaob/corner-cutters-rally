@@ -6,7 +6,7 @@ GAUCHE 4. DROITE 2 QUI SE FERME. ÉPINGLE. SAUT. TUNNEL. Chaque virage est noté
 UNE SAISON, UNE MANCHE PAR SEMAINE
 Cinq rallyes forment une saison, et une nouvelle manche ouvre chaque semaine. Les mêmes neuf équipages rivaux t'affrontent toute la saison. Les dix premiers marquent des points à chaque manche, et les cinq plus rapides de la dernière spéciale, la Power Stage, prennent des points bonus. Le plus de points à la fin remporte le titre.
 
-CINQ RALLYES, DIX-SEPT SPÉCIALES
+CINQ RALLYES, VINGT-DEUX SPÉCIALES
 - Rallye des Forêts : pistes de terre entre les pins et sur la lande
 - Rallye d'Hiver : neige et glace en haute montagne
 - Rallye du Désert : sable, poussière, palmiers et chameaux

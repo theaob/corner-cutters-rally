@@ -64,5 +64,7 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     // (the tests never reach the real backend, whatever the environment's keys: CI's builds have them)
     env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    // (the first test in a file to ask for every stage grows all their roads, 22 of them: over 5 s on CI's runners)
+    testTimeout: 20_000,
   },
 });

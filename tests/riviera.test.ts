@@ -21,10 +21,10 @@ const circuitOf = (id: string) => {
 const RIVIERA_STAGES = STAGE_SPECS.filter((s) => s.scenery === 'riviera');
 
 describe('the Riviera', () => {
-  it('is a rally of three tarmac stages, the cliff road by the sea its Power Stage, and the last round of the season', () => {
+  it('is a rally of four tarmac stages, the cliff road by the sea its Power Stage, and the last round of the season', () => {
     const rally = rallyById('riviera')!;
     expect(rally.surface).toBe('TARMAC');
-    expect(rally.stages.map((s) => s.layout)).toEqual(['ss-les-lacets', 'ss-col-du-mistral', 'ss-corniche-bleue']);
+    expect(rally.stages.map((s) => s.layout)).toEqual(['ss-les-lacets', 'ss-col-du-mistral', 'ss-cap-rocheux', 'ss-corniche-bleue']);
     expect(RIVIERA_STAGES.map((s) => s.id).sort()).toEqual(rally.stages.map((s) => s.layout).sort());
     expect(RALLIES[RALLIES.length - 1]).toBe(rally);
     expect(SEASON.rounds[SEASON.rounds.length - 1]).toBe('riviera');

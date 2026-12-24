@@ -45,6 +45,10 @@ describe('the land past the treeline', () => {
     expect(land('ss-dune-run').shape).toBe('dunes');
     expect(land('ss-glacier-road').ground).toBe('glacier');
     expect(land('ss-high-moor').ground).toBe('heather');
+    expect(land('ss-birch-lake').water).toBe('lake');
+    expect(land('ss-oasis')).toMatchObject({ water: 'lake', shape: 'dunes' });
+    expect(land('ss-alder-brook').water).toBe('river');
+    expect(land('ss-gorge-road').water).toBe('river');
   });
 
   it("leaves the road, its run-off and its roadside's heights as they were: only the land out past them changes", () => {
