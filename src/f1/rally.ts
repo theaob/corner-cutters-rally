@@ -64,31 +64,41 @@ export const RALLIES: RallyEvent[] = [
     id: 'forests', name: 'RALLY OF THE FORESTS', surface: 'GRAVEL', about: 'gravel roads over the hills and through the forests',
     stages: [
       { layout: 'ss-pine-ridge', weather: 'dry', start: 9 }, { layout: 'ss-old-mill', weather: 'damp', start: 12.5 },
-      { layout: 'ss-fox-hollow', weather: 'dry', start: 16.5 }, { layout: 'ss-high-moor', weather: 'dry', start: 19.2 },
+      { layout: 'ss-birch-lake', weather: 'dry', start: 14.5 }, { layout: 'ss-fox-hollow', weather: 'dry', start: 16.5 }, { layout: 'ss-high-moor', weather: 'dry', start: 19.2 },
     ],
     service: [1],
   },
   {
     id: 'winter', name: 'WINTER RALLY', surface: 'SNOW', about: 'snow and ice up in the mountains',
-    stages: [{ layout: 'ss-glacier-road', weather: 'dry', start: 10 }, { layout: 'ss-frozen-pass', weather: 'dry', start: 14 }, { layout: 'ss-ice-lake', weather: 'dry', start: 18.9 }],
-    service: [0],
+    stages: [
+      { layout: 'ss-glacier-road', weather: 'dry', start: 10 }, { layout: 'ss-alder-brook', weather: 'dry', start: 12 },
+      { layout: 'ss-frozen-pass', weather: 'dry', start: 14.5 }, { layout: 'ss-ice-lake', weather: 'dry', start: 18.9 },
+    ],
+    service: [1],
   },
   {
     id: 'desert', name: 'DESERT RALLY', surface: 'SAND', about: 'sand and dust under the desert sun',
-    stages: [{ layout: 'ss-dune-run', weather: 'dry', start: 6.4 }, { layout: 'ss-red-canyon', weather: 'dry', start: 12 }, { layout: 'ss-salt-flats', weather: 'dry', start: 18.6 }],
+    stages: [
+      { layout: 'ss-dune-run', weather: 'dry', start: 6.4 }, { layout: 'ss-red-canyon', weather: 'dry', start: 12 },
+      { layout: 'ss-oasis', weather: 'dry', start: 15.5 }, { layout: 'ss-salt-flats', weather: 'dry', start: 18.6 },
+    ],
     service: [1],
   },
   {
     id: 'tarmac', name: 'TARMAC RALLY', surface: 'TARMAC', about: 'sealed mountain roads, hairpins and all',
     stages: [
       { layout: 'ss-mountain-col', weather: 'dry', start: 9.5 }, { layout: 'ss-vineyards', weather: 'dry', start: 13 },
+      { layout: 'ss-gorge-road', weather: 'dry', start: 15.2 },
       { layout: 'ss-coast-road', weather: 'damp', start: 17.5 }, { layout: 'ss-castle-hill', weather: 'dry', start: 20.6 },
     ],
     service: [1],
   },
   {
     id: 'riviera', name: 'RIVIERA RALLY', surface: 'TARMAC', about: 'tight cliff roads above the sea, and tunnels through the rock',
-    stages: [{ layout: 'ss-les-lacets', weather: 'dry', start: 10 }, { layout: 'ss-col-du-mistral', weather: 'damp', start: 15 }, { layout: 'ss-corniche-bleue', weather: 'dry', start: 21.5 }],
+    stages: [
+      { layout: 'ss-les-lacets', weather: 'dry', start: 10 }, { layout: 'ss-col-du-mistral', weather: 'damp', start: 15 },
+      { layout: 'ss-cap-rocheux', weather: 'dry', start: 18 }, { layout: 'ss-corniche-bleue', weather: 'dry', start: 21.5 },
+    ],
     service: [1],
   },
 ];
