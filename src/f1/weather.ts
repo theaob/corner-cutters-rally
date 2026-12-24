@@ -57,6 +57,8 @@ export interface WeatherLook {
   sky: SkyState;
   groundTint: number;
   spray: boolean;
+  /** how grey the sky is: 0 clear … 1 the rain's (for the sky at any time of day: timeOfDay.ts) */
+  overcast: number;
 }
 
 const mix = (a: number, b: number, t: number) => {
@@ -77,7 +79,7 @@ export function lookAt(wetness: number, rain: number): WeatherLook {
     background: mix(sa.background, sb.background, st), sky: mix(sa.sky, sb.sky, st), ground: mix(sa.ground, sb.ground, st), key: mix(sa.key, sb.key, st),
     ambient: sa.ambient + (sb.ambient - sa.ambient) * st, keyIntensity: sa.keyIntensity + (sb.keyIntensity - sa.keyIntensity) * st,
   };
-  return { sky, groundTint: mix(a.groundTint, b.groundTint, Math.max(0, Math.min(1, t))), spray: wetness > 0.4 };
+  return { sky, groundTint: mix(a.groundTint, b.groundTint, Math.max(0, Math.min(1, t))), spray: wetness > 0.4, overcast: st };
 }
 
 /** The weather with this id, or undefined. */

@@ -15,6 +15,8 @@ import { aiInput, lateralOffset, newProgress, lineCornerSpeed, lineDecel, padHal
 import { stopAt } from './stageDressing';
 import { NORMAL, handlingFor, type Difficulty } from './difficulty';
 import { DRY, lookAt as weatherLook, type Weather } from './weather';
+import { clockOf, darkestOn, darkness, hourOn, skyAt } from './timeOfDay';
+import { addHeadlamps } from '../engine/render/headlamps';
 import { conditionOf, fixedForecast } from './forecast';
 import { COMPOUNDS, fitTyres, tyreFor } from './tyres';
 import { advance as nextPrompt, apexesPassed, newOnboarding, prompt, STEPS, teaches, type Device, type Onboarding } from './onboarding';
@@ -81,6 +83,9 @@ const DUST_DENSITY = [1, 1, 0.75, 0.5];
 /** the TOP view: its zoom, its pitch (degrees down from level), and px it looks ahead of the car at top speed (half
  * that standing), which puts the car low on the screen */
 
+/** The light the dust and smoke are seen in at full dark (they're unlit: white by day). */
+const HAZE_NIGHT = new THREE.Color(0.2, 0.24, 0.36);
+
 /** How a stage is set up. */
 export interface StageOptions {
   /** your car's paint (shown when there's no `car`: the controls lap's) */
@@ -89,6 +94,8 @@ export interface StageOptions {
   car?: CarSpec;
   difficulty?: Difficulty;
   weather?: Weather;
+  /** the hour the stage starts at (timeOfDay.ts): noon if not said */
+  hour?: number;
   /** a rally's stage, or the controls lap for a new player (on the shakedown) */
   mode?: 'rally' | 'tutorial';
   /** a rally's stage: the rally, and the stage (its index); on with `onDone` once its results have been seen */
@@ -119,6 +126,21 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   const stopLine = stopAt(finishAt, track.length);
   const STOP_DECEL = 220;
   const world = createCircuitScene(circuit, weather, layout.name);
+  // the time of day: the stage's start, the clock running on as it's driven (timeOfDay.ts); ?debug&hour=<h> to try one
+  const debugHour = params.has('debug') && params.get('hour') !== null ? Number(params.get('hour')) : NaN;
+  const startHour = Number.isFinite(debugHour) ? debugHour : options.hour ?? 12;
+  /** hours the clock's moved on by hand (__cc.hour) */
+  let hourShift = 0;
+  const hourNow = () => hourOn(startHour + hourShift, race.clock);
+  // (a stage that gets dark: your car's lamps as lights in the scene from the start, the floodlights on its nose if
+  // it's a night stage; by day neither, so the shaders don't carry lights that stay out)
+  const dark = Math.max(darkestOn(startHour), Number.isFinite(debugHour) ? 1 : 0);
+  const floodlit = dark > 0.5;
+  const lamps = dark > 0 ? addHeadlamps(world.scene, floodlit) : undefined;
+  /** the sky last put on the scene: the minute, and the weather's look */
+  let shownSky = { minute: -1, wetness: -1, rain: -1 };
+  /** the light the unlit dust and smoke are seen in */
+  const hazeLight = new THREE.Color();
   /** the stage's weather: the same all the way */
   const forecast = fixedForecast(weather.id === 'changeable' ? 'dry' : weather.id);
   const sessionWeather = () => conditionOf(forecast.start);
@@ -318,7 +340,7 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
   const [fireLight] = makeFireLights(world.scene, 1);
   const addLook = (): CarLook => {
     const paint = yourCar ? { ...yourCar.paint, model: yourCar.id } : liveryOf(scheme);
-    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold', headlights: weather.id !== 'dry' }, !!layout.dirt);
+    const mesh: CarMesh = createCarMesh('f1', { ...paint, helmet: 'gold', headlights: weather.id !== 'dry' || dark > 0, floodlights: floodlit }, !!layout.dirt);
     world.scene.add(mesh);
     return { mesh, fx: new CarFx(mesh, fireLight) };
   };
@@ -565,6 +587,10 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
         /** the music track playing (or loading) */
         music: () => musicPlaying(),
         skip: (seconds: number) => (race.clock += seconds),
+        /** your car's lamps: where each light is and what it's aimed at, how bright */
+        lamps: () => lamps?.lights.map((l) => ({ at: l.position.toArray(), aim: (l as THREE.SpotLight).target?.position.toArray(), intensity: l.intensity })),
+        /** the stage's clock set to `h` o'clock (it runs on from there); none: what it is now */
+        hour: (h?: number) => (h === undefined ? hourNow() : (hourShift += h - hourNow())),
         /** your car moved by (dx, dy) px and turned to `heading`, stopped (off the road, say) */
         put: (dx: number, dy: number, heading: number) => Object.assign(race.entrants[you].car, { x: race.entrants[you].car.x + dx, y: race.entrants[you].car.y + dy, heading, vx: 0, vy: 0, spin: 0 }),
         /** put your car `along` px down the road (less than 0: that far short of the flying finish), going along it at `speed` px/s */
@@ -1126,13 +1152,28 @@ export const stageOn = (layout: CircuitLayout, onQuit: () => void, options: Stag
     if (race.phase === 'racing') world.setStartClock(undefined);
     world.animate(performance.now() / 1000, race.entrants.filter(running).map((e) => e.car));
     // the weather's look, eased as the road wets and dries and the rain comes and goes (redone only as it changes)
+    const look = weatherLook(race.wetness, race.rain);
     if (Math.abs(race.wetness - shownLook.wetness) > 0.02 || Math.abs(race.rain - shownLook.rain) > 0.02) {
       shownLook = { wetness: race.wetness, rain: race.rain };
-      const look = weatherLook(race.wetness, race.rain);
-      world.setSky(look.sky);
       world.setGroundTint(look.groundTint);
       sounds.setRain(race.rain);
     }
+    // the sky at the time of day, under the weather's clouds: the sun round, the dusk, the night (redone each minute
+    // of the stage's clock, and as the weather changes)
+    const hour = hourNow();
+    const minute = Math.floor(hour * 60);
+    if (minute !== shownSky.minute || shownLook.wetness !== shownSky.wetness || shownLook.rain !== shownSky.rain) {
+      shownSky = { minute, wetness: shownLook.wetness, rain: shownLook.rain };
+      const sky = skyAt(hour, look.overcast);
+      world.setSky(sky);
+      // (the dust and smoke are unlit: dimmed and cooled as it gets dark, warmed a touch at sunset)
+      hazeLight.setRGB(1, 1, 1).lerp(HAZE_NIGHT, sky.darkness);
+      dust.setLight(hazeLight);
+      particles.setLight(hazeLight);
+      weatherTag.textContent = `${tl(weather.name)} · ${clockOf(hour)}`;
+    }
+    // your car's lamps, on as it gets dark, its tail lights brighter as it brakes
+    if (lamps) lamps.update(drawn.x, drawn.z, drawn.y, drawn.heading, darkness(hour), (looks[you]?.lit ?? 0) > 0);
 
     // (GRAPHICS: HIGH and LOW hold their level, whatever the frame rate: the governor's watch is over and nothing is kept)
     const held = heldLevel(graphicsSetting());

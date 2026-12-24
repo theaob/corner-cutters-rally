@@ -94,6 +94,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2D map;
+uniform vec3 light;
 varying vec2 vUv;
 varying float vAlpha;
 varying float vTurn;
@@ -106,7 +107,7 @@ void main() {
   float a = texture2D(map, vec2(c * p.x - s * p.y, s * p.x + c * p.y) + 0.5).a * vAlpha;
   if (a < 0.004) discard;
   float lit = 1.0 + (p.y - p.x) * 0.35;
-  gl_FragColor = vec4(vTint * vShade * lit, a);
+  gl_FragColor = vec4(vTint * vShade * lit * light, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -163,7 +164,7 @@ export class DustLayer {
     this.geo.setAttribute('tint', this.tint);
     this.geo.instanceCount = 0;
     const material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: cloudTexture() } },
+      uniforms: { map: { value: cloudTexture() }, light: { value: new THREE.Color(1, 1, 1) } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -174,6 +175,11 @@ export class DustLayer {
     this.mesh.frustumCulled = false;
     // (after the scene's other see-through things: the skid marks under it)
     this.mesh.renderOrder = 2;
+  }
+
+  /** The light the dust is seen in (white by day; dim and blue at night: it's unlit, so it would glow). */
+  setLight(color: THREE.Color): void {
+    ((this.mesh.material as THREE.ShaderMaterial).uniforms.light.value as THREE.Color).copy(color);
   }
 
   /** Puffs alive now. */
